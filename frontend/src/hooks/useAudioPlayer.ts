@@ -246,7 +246,7 @@ function cancelCrossfade() {
   if (fadeTimer !== null) clearInterval(fadeTimer);
   fadeTimer = null;
   if (fadeOutgoing && fadeOutgoing !== activeDeck) (fadeOutgoing === 'A' ? deckA : deckB)?.pause();
-  fadeOutgoing = null; deckMix.A = deckMix.B = 1; applyDeckVolumes();
+  fadeOutgoing = null; fadeInitialSeek = false; deckMix.A = deckMix.B = 1; applyDeckVolumes();
 }
 function beginCrossfade(outgoing: 'A' | 'B', seconds: number) {
   fadeOutgoing = outgoing;
@@ -333,6 +333,14 @@ function setStandbyTrackId(id: string | null) {
   else currentLoadedTrackIdA = id;
 }
 
+function preparedStreamUrl(track: Track): string {
+  return api.getStreamUrl(track.id, `${track.artist_name} - ${track.title}`, track.duration);
+}
+
+function matchesStream(audio: HTMLAudioElement, url: string): boolean {
+  return audio.src === new URL(url, window.location.origin).href;
+}
+
 export function primeStandbyDeck(nextTrack: Track | null) {
   if (!nextTrack || !nextTrack.id) return;
   const standby = getStandbyAudio();
@@ -348,9 +356,9 @@ export function primeStandbyDeck(nextTrack: Track | null) {
     return;
   }
   const nextQuery = `${nextTrack.artist_name} - ${nextTrack.title}`;
-  const streamUrl = api.getStreamUrl(nextTrack.id, nextQuery, nextTrack.duration);
+  const streamUrl = preparedStreamUrl(nextTrack);
 
-  if (getStandbyTrackId() === nextTrack.id && standby.src === new URL(streamUrl, window.location.origin).href) {
+  if (getStandbyTrackId() === nextTrack.id && matchesStream(standby, streamUrl)) {
     return; // Already primed!
   }
 
@@ -674,6 +682,7 @@ export function useAudioPlayer(enabled = true) {
   const hasPreloadedNextForCurrentRef = useRef<string | null>(null);
   const isInitialMountRef = useRef(true);
   const recoverySeekRef = useRef<number | null>(null);
+  const failedEarlyIntent = useRef<number | null>(null);
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stallPositionRef = useRef(0);
   const clearStall = () => {if(stallTimerRef.current!==null) clearTimeout(stallTimerRef.current);stallTimerRef.current=null;};
@@ -686,6 +695,9 @@ export function useAudioPlayer(enabled = true) {
     clearStall();
     interruptListening('error');
     const failure=playbackFailure(error,audio);
+    if (/[?&]early=true(?:&|$)/.test(audio.currentSrc || audio.src)) {
+      failedEarlyIntent.current = state.playbackIntent;
+    }
     tracePlayback('failure',audio,state.currentTrack?.id,failure.code,audioContext?.state);
     const handled=recovery.fail(failure.code,failure.message,audio.currentTime || state.currentTime || 0,state.isPlaying);
     // Set paused before native pause dispatch so our own recovery does not cancel itself.
@@ -730,7 +742,9 @@ export function useAudioPlayer(enabled = true) {
           && (!state.isShuffle || next?.queued_next) && !fadeRequest && fadeTimer === null
           && (document.visibilityState === 'visible' || !!window.SpotyDesktop)
           && remaining > .2 && remaining <= seconds && deck.duration > seconds * 2 + 10
-          && next && next.id !== state.currentTrack?.id && getStandbyTrackId() === next.id && standby && standby.readyState >= 3) {
+          && next && next.id !== state.currentTrack?.id && getStandbyTrackId() === next.id
+          && standby && standby.readyState >= 3
+          && (standby.src.startsWith('blob:') || matchesStream(standby, preparedStreamUrl(next)))) {
           fadeRequest = { nextId: next.id, seconds: remaining };
           state.nextTrack('ended');
           return;
@@ -1039,7 +1053,9 @@ export function useAudioPlayer(enabled = true) {
     const streamUrl = api.getStreamUrl(
       currentTrack.id,
       `${currentTrack.artist_name} - ${currentTrack.title}`,
-      currentTrack.duration
+      currentTrack.duration,
+      undefined,
+      !isTelegramEnv() && failedEarlyIntent.current !== usePlayerStore.getState().playbackIntent
     );
     const storedSource = offlineResolver?.(currentTrack.id)?.catch(() => undefined);
     const cachedStandby = getStandbyAudio();
@@ -1070,7 +1086,10 @@ export function useAudioPlayer(enabled = true) {
       return;
     }
     const standby = getStandbyAudio();
-    const reuse = !isTelegramEnv() && getStandbyTrackId() === currentTrack.id && standby && (standby.src === new URL(streamUrl, window.location.origin).href || offlinePrepared) && standby.readyState >= 1;
+    // The standby deck uses the regular stream. Early streaming is only needed
+    // when a prepared copy of the current recording is unavailable.
+    const reuse = !isTelegramEnv() && getStandbyTrackId() === currentTrack.id && standby && standby.readyState >= 1
+      && (offlinePrepared || matchesStream(standby, preparedStreamUrl(currentTrack)) || matchesStream(standby, streamUrl));
     if (reuse && standby) {
       const previous = active;
       activeDeck = activeDeck === 'A' ? 'B' : 'A'; active = standby;
@@ -1099,7 +1118,8 @@ export function useAudioPlayer(enabled = true) {
       initEqualizerGraph(active);
       const playingAudio = active;
       playWithDeadline(active).then(() => {
-        if (request !== playbackRequest || !usePlayerStore.getState().isPlaying) { if (blend) cancelCrossfade(); return; }
+        if (request !== playbackRequest) return;
+        if (!usePlayerStore.getState().isPlaying) { if (blend) cancelCrossfade(); return; }
         if (blend && reuse) {
           if (useSettingsStore.getState().crossfadeSeconds > 0) beginCrossfade(outgoing, blend.seconds);
           else cancelCrossfade();

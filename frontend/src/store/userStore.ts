@@ -4,8 +4,11 @@ import { User, Track, Playlist, Artist } from '../api/types';
 import { api } from '../api/client';
 import { usePlayerStore } from './playerStore';
 import { syncHiddenTracks, trackSignature, isHiddenTrack } from './recommendationPreferences';
+import { readStartupSnapshot, saveStartupSnapshot } from './startupSnapshot';
+import { changeMutedArtist, loadMutedArtists, type MixArtist } from './recommendationPreferences';
 
 const preferenceRequests = new Set<string>();
+let initialization = 0;
 
 interface UserState {
   user: User | null;
@@ -17,6 +20,8 @@ interface UserState {
   isLoading: boolean;
   authStatus: 'checking' | 'ready' | 'error';
   dislikes: Track[];
+  mutedArtists: MixArtist[];
+  toggleMixArtist: (artist: MixArtist) => void;
   preferenceNotice: { message: string; undoTrack?: Track } | null;
   toggleDislike: (track: Track) => Promise<boolean>;
   isDisliked: (track: Track) => boolean;
@@ -50,11 +55,23 @@ export const useUserStore = create<UserState>((set, get) => ({
   isLoading: false,
   authStatus: 'checking',
   dislikes: [],
+  mutedArtists: [],
+  toggleMixArtist: artist => {
+    const owner = get().user?.telegram_id;
+    if (!owner || owner === 999999999) return;
+    try {
+      set({ mutedArtists: changeMutedArtist(owner, artist) });
+      usePlayerStore.getState().pruneDislikedRecommendations();
+    } catch {
+      set({ preferenceNotice: { message: 'Не удалось сохранить выбор на устройстве.' } });
+    }
+  },
   preferenceNotice: null,
   isDisliked: isHiddenTrack,
   dismissPreferenceNotice: () => set({ preferenceNotice: null }),
 
   initUser: async () => {
+    const request = ++initialization;
     set({ isLoading: true, authStatus: 'checking' });
     let authenticated = false;
     try {
@@ -86,37 +103,62 @@ export const useUserStore = create<UserState>((set, get) => ({
           await writeAuthToken(user.auth_token);
         }
       }
-      set({ user, authStatus: 'ready' });
+      if (request !== initialization) return;
+      const owner = user.telegram_id;
+      if (get().user?.telegram_id !== owner) syncHiddenTracks([]);
+      const following = readStartupSnapshot<Artist[]>('following', owner) || [];
+      const favorites = readStartupSnapshot<Track[]>('favorites', owner) || [];
+      set({
+        user, authStatus: 'ready',
+        mutedArtists: loadMutedArtists(owner),
+        playlists: readStartupSnapshot<Playlist[]>('playlists', owner) || [],
+        followedArtists: following,
+        followedArtistIds: new Set(following.map(artist => artist.id)),
+        favorites,
+        dislikes: get().user?.telegram_id === owner ? get().dislikes : [],
+        favoriteIds: new Set(favorites.map(track => track.id)),
+      });
       authenticated = true;
       api.pingPresence(user.telegram_id);
 
-      // 3. Fetch user's data in parallel
-      const [favIds, favs, playlists, following, dislikes] = await Promise.all([
-        api.getMyFavoriteIds().catch(() => [] as string[]),
-        api.getMyFavorites().catch(() => [] as Track[]),
-        api.getMyPlaylists().catch(() => [] as Playlist[]),
-        api.getMyFollowing().catch(() => [] as Artist[]),
-        api.getMyDislikes(),
+      const current = () => request === initialization && get().user?.telegram_id === owner;
+      await Promise.allSettled([
+        api.getMyFavoriteIds().then(ids => {
+          if (current()) set({ favoriteIds: new Set(ids) });
+        }),
+        api.getMyFavorites().then(favorites => {
+          if (!current()) return;
+          set({ favorites });
+          saveStartupSnapshot('favorites', owner, favorites);
+        }),
+        api.getMyPlaylists().then(playlists => {
+          if (!current()) return;
+          set({ playlists });
+          saveStartupSnapshot('playlists', owner, playlists);
+        }),
+        api.getMyFollowing().then(following => {
+          if (!current()) return;
+          set({ followedArtists: following, followedArtistIds: new Set(following.map(artist => artist.id)) });
+          saveStartupSnapshot('following', owner, following);
+        }),
+        api.getMyDislikes().then(dislikes => {
+          if (!current()) return;
+          syncHiddenTracks(dislikes);
+          set({ dislikes });
+          usePlayerStore.getState().pruneDislikedRecommendations();
+        }),
       ]);
-
-      syncHiddenTracks(dislikes);
-      set({
-        favoriteIds: new Set(favIds),
-        dislikes,
-        favorites: favs,
-        playlists,
-        followedArtists: following,
-        followedArtistIds: new Set(following.map((a) => a.id)),
-      });
-      usePlayerStore.getState().pruneDislikedRecommendations();
     } catch (error) {
+      if (request !== initialization) return;
       console.error('Failed to init user data:', error);
       if (!authenticated) {
         const status = (error as { response?: { status?: number } })?.response?.status;
-        set({ user: null, authStatus: status === 401 || status === 403 ? 'ready' : 'error' });
+        syncHiddenTracks([]);
+        loadMutedArtists(0);
+        set({ user: null, mutedArtists: [], dislikes: [], authStatus: status === 401 || status === 403 ? 'ready' : 'error' });
       }
     } finally {
-      set({ isLoading: false });
+      if (request === initialization) set({ isLoading: false });
     }
   },
 

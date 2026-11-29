@@ -1,7 +1,9 @@
 import { ArtistNames, useTrackArtistCredits } from './ArtistNames';
+import { SidebarResize } from './SidebarResize';
 import { createPortal } from 'react-dom';
 import { TrackCanvas, useTrackCanvas } from './TrackCanvas';
 import { refreshRecording } from '../../hooks/refreshRecording';
+import { showArtworkFallback } from '../../hooks/useTrackArtwork';
 import React, { useState } from 'react';
 import {
   X,
@@ -158,6 +160,7 @@ export const NowPlayingSidebar: React.FC = () => {
         transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)]
         ${isOpen ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'}`}
     >
+      {isOpen && <SidebarResize />}
       {/* ── Top Header ── */}
       <div className={`flex items-center justify-between px-4 py-3 flex-shrink-0 ${canvas ? 'absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/75 via-black/30 to-transparent' : 'border-b border-white/10 bg-black/20'}`}>
         <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
@@ -246,6 +249,7 @@ export const NowPlayingSidebar: React.FC = () => {
                 <div className="w-[50%] h-[50%] rounded-full overflow-hidden relative shadow-inner border-2 border-black/40">
                   <img
                     src={currentTrack.cover_url || '/placeholder.png'}
+                    onError={showArtworkFallback}
                     alt={currentTrack.title}
                     className={`w-full h-full object-cover ${
                       coverFilter !== 'none' ? `filter-cover-${coverFilter}` : ''
@@ -264,6 +268,7 @@ export const NowPlayingSidebar: React.FC = () => {
             >
               <img
                 src={currentTrack.cover_url || '/placeholder.png'}
+                onError={showArtworkFallback}
                 alt={currentTrack.title}
                 className={`w-full h-full object-cover transition-transform duration-700 ${
                   isPlaying ? 'scale-105' : 'scale-100'
@@ -299,7 +304,8 @@ export const NowPlayingSidebar: React.FC = () => {
                   {showArtistAvatar && (
                     <div className="w-5 h-5 rounded-full overflow-hidden bg-zinc-800 flex-shrink-0 border border-white/20">
                       <img
-                        src={currentTrack.cover_url || '/placeholder.png'}
+                        src={currentTrack.artist_picture || currentTrack.cover_url || '/placeholder.png'}
+                        onError={showArtworkFallback}
                         alt={currentTrack.artist_name}
                         className="w-full h-full object-cover"
                       />

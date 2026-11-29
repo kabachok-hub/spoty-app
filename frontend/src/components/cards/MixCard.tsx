@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Play, Pause } from 'lucide-react';
 import { useTelegram } from '../../hooks/useTelegram';
 import { useSettingsStore } from '../../store/settingsStore';
 import { usePlayerStore } from '../../store/playerStore';
+import { warmMixStart } from '../../platform/useBrowseWarmup';
 
 export interface MixItem {
   id: string;
@@ -19,12 +20,13 @@ export interface MixItem {
 }
 
 interface MixCardProps {
+  compact?: boolean;
   mix: MixItem;
   onClick: (mix: MixItem) => void;
   onPlay?: (mix: MixItem) => void;
 }
 
-export const MixCard: React.FC<MixCardProps> = ({ mix, onClick, onPlay }) => {
+export const MixCard: React.FC<MixCardProps> = ({ mix, onClick, onPlay, compact }) => {
   const { haptic } = useTelegram();
   const language = useSettingsStore((state) => state.language);
   const playingContext = usePlayerStore((state) => state.currentTrack?.playback_context);
@@ -33,6 +35,8 @@ export const MixCard: React.FC<MixCardProps> = ({ mix, onClick, onPlay }) => {
   const togglePlay = usePlayerStore((state) => state.togglePlay);
 
   const [isLoading, setIsLoading] = useState(false);
+  const warmTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(warmTimer.current), [mix.id, mix.query]);
 
   // Daily slot IDs are reused for different artist clusters. Only the actual
   // playing context (ID AND query) identifies the mix shown on a card.
@@ -72,9 +76,30 @@ export const MixCard: React.FC<MixCardProps> = ({ mix, onClick, onPlay }) => {
     }
   };
 
+  if (compact) return <div className="spoty-daily-tile" style={{ borderInlineStartColor: bannerColor }}
+    onPointerEnter={e => { if (e.pointerType === 'mouse' && !isCurrentMix && onPlay && mix.query) warmTimer.current = setTimeout(() => void warmMixStart(mix), 350); }}
+    onPointerLeave={() => clearTimeout(warmTimer.current)}>
+    <button type="button" className="spoty-daily-open" onClick={handleClick}>
+      {mix.cover_url && <img src={mix.cover_url} loading="lazy" alt="" />}
+      <span className="min-w-0"><strong className="block truncate">{displayTitle}</strong>
+        <span className="block text-xs truncate text-zinc-400 mt-1">{displaySubtitle}</span></span>
+    </button>
+    <button type="button" className="spoty-daily-play" aria-pressed={isThisPlaying} disabled={isLoading}
+      aria-label={`${isThisPlaying ? (language === 'en' ? 'Pause' : 'Пауза') : (language === 'en' ? 'Play' : 'Включить')} · ${displayTitle}`} onClick={handlePlayClick}>
+      {isLoading ? <span className="h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin" /> :
+        isThisPlaying ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
+    </button>
+  </div>;
+
   return (
     <div
       onClick={handleClick}
+      onPointerEnter={event => {
+        if (event.pointerType === 'mouse' && onPlay && !isCurrentMix && mix.query && !mix.is_liked_songs) {
+          warmTimer.current = setTimeout(() => void warmMixStart(mix), 350);
+        }
+      }}
+      onPointerLeave={() => clearTimeout(warmTimer.current)}
       className="group relative flex flex-col p-2.5 rounded-xl bg-white/[0.025] hover:bg-white/[0.08] active:bg-[#303030] transition-all duration-200 cursor-pointer select-none"
     >
       {/* Artwork with Spotify Mix colored badge */}

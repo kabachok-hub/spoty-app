@@ -7,11 +7,12 @@ import { TrackRow } from '../components/cards/TrackRow';
 import { Skeleton } from '../components/ui/Skeleton';
 import { usePlayerStore, ActiveMixContext, tracksForPlayingMix } from '../store/playerStore';
 import { useUserStore } from '../store/userStore';
-import { isHiddenTrack } from '../store/recommendationPreferences';
+import { excludedFromMix } from '../store/recommendationPreferences';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTelegram } from '../hooks/useTelegram';
 import { MixItem } from '../components/cards/MixCard';
 import { BatchAddToPlaylistModal } from '../components/modals/BatchAddToPlaylistModal';
+import { canWarm, warmVisibleTracks } from '../platform/useBrowseWarmup';
 
 interface MixPageProps {
   mix: MixItem;
@@ -37,7 +38,8 @@ export const MixPage: React.FC<MixPageProps> = ({
   const playingTracks = tracksForPlayingMix(queue, activeMix, { id: mix.id, query: mix.query || mix.title }, ownerId);
   const pinned = !showRefreshed && playingTracks.length > 0;
   useUserStore(s => s.dislikes);
-  const tracks = (pinned ? playingTracks : rawTracks).filter(t => !isHiddenTrack(t));
+  useUserStore(s => s.mutedArtists);
+  const tracks = (pinned ? playingTracks : rawTracks).filter(t => !excludedFromMix(t));
   const [filterMode, setFilterMode] = useState<'all' | 'familiar' | 'discovery'>('all');
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
 
@@ -68,7 +70,10 @@ export const MixPage: React.FC<MixPageProps> = ({
     }
     try {
       const q = mix.query || mix.title;
-      const data = await api.getMixTracks(q, 50, force, mix.id);
+      const prepareFallback = !force && canWarm() ? (first: Track[]) => {
+        if (ticket === request.current && useUserStore.getState().user?.telegram_id === ownerId) warmVisibleTracks(first);
+      } : undefined;
+      const data = await api.getMixTracks(q, 50, force, mix.id, prepareFallback);
       if (ticket !== request.current || useUserStore.getState().user?.telegram_id !== ownerId) return;
       setTracks(data || []);
       setShowRefreshed(force);

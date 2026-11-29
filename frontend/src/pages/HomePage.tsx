@@ -1,6 +1,6 @@
 import { MoodRadio } from '../components/layout/MoodRadio';
 import { useRecentShelf, mixKey } from '../store/recentShelf';
-import { useBrowseWarmup } from '../platform/useBrowseWarmup';
+import { useBrowseWarmup, warmMixStart } from '../platform/useBrowseWarmup';
 import React, { useEffect, useState, useRef } from 'react';
 import { Play, Sparkles, Heart, Github, TrendingUp, RefreshCw } from 'lucide-react';
 import { Track, Artist, Album, Playlist, ChartsData } from '../api/types';
@@ -15,6 +15,8 @@ import { ScrollableRow } from '../components/ui/ScrollableRow';
 import { usePlayerStore, ActiveMixContext } from '../store/playerStore';
 import { useUserStore } from '../store/userStore';
 import { useSettingsStore } from '../store/settingsStore';
+import { artistKey } from '../store/recommendationPreferences';
+import { readStartupSnapshot, saveStartupSnapshot } from '../store/startupSnapshot';
 import { useNavigationStore } from '../store/navigationStore';
 import { useTelegram } from '../hooks/useTelegram';
 
@@ -27,6 +29,7 @@ interface HomePageProps {
 }
 
 type FilterChip = 'all' | 'music' | 'mixes';
+type StartupMixes = { daily: MixItem[]; artistClusters?: MixItem[]; best: MixItem[]; filtered: boolean; recent: MixItem[] };
 
 
 
@@ -46,10 +49,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   const hiddenMixes = shelf.owner === owner ? shelf.hidden.filter(key => key !== shelf.activeMixKey) : [];
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterChip>('all');
+  const [allDaily, setAllDaily] = useState(false);
 
-  const [userName, setUserName] = useState('');
-  const [dailyMixes, setDailyMixes] = useState<MixItem[]>([]);
-  const [bestMixes, setBestMixes] = useState<MixItem[]>([]);
+  const [homeMixes, setHomeMixes] = useState<StartupMixes & { owner: string }>({ daily: [], best: [], recent: [], filtered: false, owner: '' });
   const [stations, setStations] = useState<MixItem[]>([]);
   const [discoveryArtists, setDiscoveryArtists] = useState<Artist[]>([]);
   const [newReleases, setNewReleases] = useState<Album[]>([]);
@@ -58,6 +60,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [chartArtists, setChartArtists] = useState<Artist[]>([]);
   const [chartAlbums, setChartAlbums] = useState<any[]>([]);
   const [chartInfo, setChartInfo] = useState<ChartsData | null>(null);
+  const [chartsLoading, setChartsLoading] = useState(true);
   const [chartRetrying, setChartRetrying] = useState(false);
   const [recentTracks, setRecentTracks] = useState<Track[]>([]);
 
@@ -67,6 +70,28 @@ export const HomePage: React.FC<HomePageProps> = ({
   const authStatus = useUserStore(state => state.authStatus);
   const initUser = useUserStore(state => state.initUser);
   const favorites = useUserStore((state) => state.favorites);
+  const followed = useUserStore((state) => state.followedArtists);
+  const trustedArtists = new Set([...followed.map(artist => artist.name), ...favorites.map(track => track.artist_name)].map(artistKey));
+  // Older servers can still send artist mixes seeded by a single play. Until they
+  // report filtered history, only show cards anchored to explicit library choices.
+  const hasTrustedSeed = (mix: MixItem) => {
+    if (mix.id === 'release-radar') return followed.length > 0;
+    if (!mix.query) return false;
+    const seed = mix.query.startsWith('cluster:') ? mix.query.slice(8).split('|', 1)[0] : mix.query;
+    return trustedArtists.has(artistKey(seed));
+  };
+  const dailyMixes = (homeMixes.owner !== owner ? [] : homeMixes.filtered ? homeMixes.daily : homeMixes.daily.filter(hasTrustedSeed))
+    .map(mix => {
+      const number = /^daily-mix-(\d+)$/.exec(mix.id)?.[1];
+      return number ? { ...mix, title: `Микс ${number}`, title_en: `Mix ${number}`, banner_text: `Микс ${number}` } : mix;
+    });
+  const personalMixes = dailyMixes.filter(mix => mix.type === 'daily_mix');
+  const specialMixes = dailyMixes.filter(mix => mix.type !== 'daily_mix');
+  const artistClusters = homeMixes.owner === owner ? (homeMixes.artistClusters ?? []) : [];
+  const familiarMixes = [...specialMixes.filter(mix => mix.id === 'discover-weekly'),
+    ...artistClusters.filter(mix => homeMixes.filtered || hasTrustedSeed(mix)),
+    ...specialMixes.filter(mix => mix.id !== 'discover-weekly')];
+  const bestMixes = homeMixes.owner !== owner ? [] : homeMixes.filtered ? homeMixes.best : homeMixes.best.filter(hasTrustedSeed);
   const t = useSettingsStore((state) => state.t);
   const { haptic } = useTelegram();
 
@@ -75,55 +100,63 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const loadVersion = useRef(0);
+  const revalidation = useRef<number>();
   const loadAllData = async (force = false) => {
+    window.clearTimeout(revalidation.current);
     useRecentShelf.getState().switchOwner(owner);
-    if (force) useRecentShelf.getState().showAllMixes();
+    if (force) {
+      useRecentShelf.getState().showAllMixes();
+      api.invalidateMixTracks();
+    }
     const version = ++loadVersion.current;
     const userId = user?.telegram_id;
     const valid = () => version === loadVersion.current && userId === useUserStore.getState().user?.telegram_id;
-    if (userId && userId !== 999999999) {
-      void apiClient.get('/recommendations/explore').then(({data}) => {
-        if (!valid()) return;
-        setStations(data.recommended_stations || []);
-        setDiscoveryArtists(data.discovery_artists || []);
-        setNewReleases(data.new_releases || []);
-      }).catch(() => { /* Main feed remains usable when catalog enrichment is unavailable. */ });
-    } else { setStations([]); setDiscoveryArtists([]); setNewReleases([]); }
+    if (!userId || userId === 999999999) {
+      setStations([]); setDiscoveryArtists([]); setNewReleases([]);
+      setRecentItems([]); setRecentTracks([]);
+      setLoading(false);
+      return;
+    }
+    const applyMixes = (mixes: StartupMixes) => {
+      setHomeMixes({ ...mixes, owner });
+      setRecentItems(mixes.recent);
+    };
+    const cached = readStartupSnapshot<StartupMixes>('home', userId);
+    if (cached && !force) applyMixes(cached);
     if (force) {
       setIsRefreshing(true);
       haptic.impact('medium');
     } else {
-      setLoading(true);
+      setLoading(!cached);
     }
-    try {
-      const [recsRes, chartsRes, historyRes, contexts] = await Promise.all([
-        apiClient.get('/recommendations/home', { params: force ? { force_refresh: true } : {} }).catch(() => ({ data: null })),
-        api.getCharts().catch(() => null),
-        api.getMyHistory().catch(() => [] as Track[]),
-        api.getRecentContexts(),
-      ]);
-
+    void api.getRecentContexts().then(contexts => {
+      if (valid()) useRecentShelf.getState().hydrate(owner, contexts);
+    }).catch(() => {});
+    void api.getMyHistory().then(history => {
       if (!valid()) return;
-      useRecentShelf.getState().hydrate(owner, contexts);
-      if (!useRecentShelf.getState().entries.some(e => e.track)) {
-        for (const [i, track] of (historyRes || []).slice(0,6).entries()) useRecentShelf.getState().addTrack(owner, track, 1-i);
+      setRecentTracks(history);
+      if (!useRecentShelf.getState().entries.some(entry => entry.track)) {
+        for (const [i, track] of history.slice(0, 6).entries()) useRecentShelf.getState().addTrack(owner, track, 1 - i);
       }
-      const recs = recsRes.data;
-      if (recs) {
-        setUserName(recs.user_name || user?.first_name || 'друг');
-        setDailyMixes(recs.daily_mixes || []);
-        setBestMixes(recs.best_mixes || []);
-        setRecentItems(recs.recent_items || []);
+    }).catch(() => {});
+    const refreshMixCards = async (attempt = 0) => {
+      const { data: recs } = await apiClient.get('/recommendations/home', {
+        params: { include_charts: false, force_refresh: force },
+      });
+      if (!valid()) return;
+      const mixes = { daily: recs.daily_mixes || [], artistClusters: recs.artist_cluster_mixes || [], best: recs.best_mixes || [],
+        filtered: recs.taste_history_filtered === true, recent: recs.recent_items || [] };
+      applyMixes(mixes);
+      saveStartupSnapshot('home', userId, mixes);
+      if (recs.home_refreshing && attempt < 4) {
+        revalidation.current = window.setTimeout(() => {
+          if (valid()) void refreshMixCards(attempt + 1).catch(() => {});
+        }, 12000);
       }
-
-      setChartInfo(chartsRes);
-      setChartTracks(chartsRes?.tracks || []);
-      setChartArtists(chartsRes?.artists || []);
-      setChartAlbums(chartsRes?.albums || []);
-      setRecentTracks(historyRes || []);
-      if (force) {
-        haptic.notification('success');
-      }
+    };
+    try {
+      await refreshMixCards();
+      if (force) haptic.notification('success');
     } catch (err) {
       console.error('Failed to load home data:', err);
       if (force) {
@@ -131,6 +164,14 @@ export const HomePage: React.FC<HomePageProps> = ({
       }
     } finally {
       if (valid()) { setLoading(false); setIsRefreshing(false); }
+    }
+    if (valid()) {
+      void apiClient.get('/recommendations/explore').then(({ data }) => {
+        if (!valid()) return;
+        setStations(data.recommended_stations || []);
+        setDiscoveryArtists(data.discovery_artists || []);
+        setNewReleases(data.new_releases || []);
+      }).catch(() => {});
     }
   };
 
@@ -145,9 +186,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     } catch {
       // Keep any already displayed snapshot; retry remains available.
     } finally {
+      setChartsLoading(false);
       setChartRetrying(false);
     }
   };
+
+  useEffect(() => { void retryCharts(); }, []);
 
   useEffect(() => {
     loadAllData(false);
@@ -164,11 +208,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     document.addEventListener('visibilitychange', refreshExpired);
     return () => {
       loadVersion.current++;
+      window.clearTimeout(revalidation.current);
       window.removeEventListener('spoty:taste-updated', tasteChanged);
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refreshExpired);
     };
-  }, [user]);
+  }, [accountId]);
 
 
   const handleMixClick = (mix: MixItem, allMixesList?: MixItem[]) => {
@@ -228,8 +273,10 @@ export const HomePage: React.FC<HomePageProps> = ({
           || usePlayerStore.getState().playbackIntent !== intent) return;
       if (tracks.length > 0) {
         let nextMix: MixItem | undefined = undefined;
-        const allList = dailyMixes.some((m) => m.id === mix.id)
-          ? dailyMixes
+        const allList = personalMixes.some((m) => m.id === mix.id)
+          ? personalMixes
+          : familiarMixes.some((m) => m.id === mix.id)
+          ? familiarMixes
           : bestMixes.some((m) => m.id === mix.id)
           ? bestMixes
           : stations.some(m => m.id === mix.id) ? stations : recentItems;
@@ -271,6 +318,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   useBrowseWarmup(recentTracks.length > 0 ? recentTracks : chartTracks, 'home', filter !== 'mixes');
+  const nextMixToWarm = usePlayerStore(state => state.activeMix?.nextMix);
+  const playing = usePlayerStore(state => state.isPlaying);
+  useEffect(() => {
+    if (!playing || !nextMixToWarm) return;
+    const timer = setTimeout(() => void warmMixStart(nextMixToWarm), 4500);
+    return () => clearTimeout(timer);
+  }, [playing, nextMixToWarm, owner]);
 
   return (
     <div className="p-4 md:p-6 lg:p-8 space-y-7 md:space-y-10 pb-36 md:pb-28 select-none animate-fade-in">
@@ -283,6 +337,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         ].map((chip) => (
           <button
             key={chip.id}
+            aria-pressed={filter === chip.id}
             onClick={() => {
               haptic.selection();
               setFilter(chip.id);
@@ -322,25 +377,11 @@ export const HomePage: React.FC<HomePageProps> = ({
       <SyncModal isOpen={syncOpen} onClose={() => setSyncOpen(false)} />
 
 
-      {filter !== 'mixes' && <MoodRadio actions={
-        <button type="button" onClick={() => useNavigationStore.getState().setActiveTab('charts')}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-400/10">
-          <TrendingUp size={13} /> Чарты
-        </button>
-      } />}
-
-      {isSignedIn && (loading || dailyMixes.some(m => !hiddenMixes.includes(mixKey(m)))) && (<>
+      {isSignedIn && (loading || personalMixes.length > 0) && (<>
       {/* Personalized mixes */}
       <div data-testid="made-for-you">
         <div className="flex items-center justify-between mb-3">
-          <div>
-            <div className="text-[11px] font-semibold text-zinc-400">
-              {t('made_for_you')},
-            </div>
-            <h2 className="text-xl font-extrabold text-white tracking-tight leading-none mt-0.5">
-              {userName || user?.first_name || 'Ваши миксы'}
-            </h2>
-          </div>
+          <h2 className="text-xl font-extrabold text-white tracking-tight">{t('mixes')}</h2>
           <button
             onClick={() => loadAllData(true)}
             disabled={isRefreshing || loading}
@@ -361,21 +402,35 @@ export const HomePage: React.FC<HomePageProps> = ({
             ))}
           </div>
         ) : (
-          <ScrollableRow>
-            {dailyMixes.filter(m => !hiddenMixes.includes(mixKey(m))).map((mix) => (
-              <div key={mix.id} className="w-36 sm:w-40 flex-shrink-0">
-                <MixCard
+          <div className="spoty-daily-grid">
+            {(allDaily || filter === 'mixes' ? personalMixes : personalMixes.slice(0, 4)).map((mix) => (
+                <MixCard key={mix.id} compact
                   mix={mix}
-                  onClick={(m) => handleMixClick(m, dailyMixes)}
+                  onClick={(m) => handleMixClick(m, personalMixes)}
                   onPlay={(m) => handlePlayMixDirectly(m)}
                 />
-              </div>
             ))}
-          </ScrollableRow>
+            {personalMixes.length > 4 && filter !== 'mixes' && <button className="justify-self-start text-sm text-zinc-300 underline underline-offset-4 py-2" aria-expanded={allDaily}
+              onClick={() => setAllDaily(value => !value)}>{allDaily ? t('show_less') : t('show_all')}</button>}
+          </div>
         )}
       </div>
 
       </>)}
+      {isSignedIn && familiarMixes.some(mix => !hiddenMixes.includes(mixKey(mix))) && <section data-testid="familiar-mixes">
+        <h2 className="text-lg font-bold text-white mb-3">{t('made_for_you')}</h2>
+        <ScrollableRow>{familiarMixes.filter(mix => !hiddenMixes.includes(mixKey(mix))).map(mix => (
+          <div key={mix.id} className="w-36 sm:w-40 flex-shrink-0">
+            <MixCard mix={mix} onClick={m => handleMixClick(m, familiarMixes)} onPlay={handlePlayMixDirectly} />
+          </div>
+        ))}</ScrollableRow>
+      </section>}
+      {filter !== 'mixes' && <MoodRadio actions={
+        <button type="button" onClick={() => useNavigationStore.getState().setActiveTab('charts')}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-400/10">
+          <TrendingUp size={13} /> Чарты
+        </button>
+      } />}
       {isSignedIn && (shelfEntries.length > 0 || favorites.length > 0) && (
         <section data-testid="recent-shelf" className="rounded-2xl border border-white/5 bg-white/[0.025] p-4 md:p-5 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -389,7 +444,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="text-sm font-bold">Любимые треки</div><div className="text-xs text-zinc-400 mt-1">{favorites.length} треков</div>
             </button>}
             {shelfEntries.filter(entry => filter !== 'mixes' || entry.mix).map(entry => <div key={entry.key} className="w-36 sm:w-40 flex-shrink-0">
-              {entry.mix ? <MixCard mix={entry.mix} onClick={m => handleMixClick(m, [...dailyMixes,...bestMixes,...stations])} onPlay={handlePlayMixDirectly} /> : entry.track && <button onClick={() => playTrack(entry.track!, shelfEntries.flatMap(e => e.track ? [e.track] : []))} className="group w-full text-left p-2.5 rounded-xl hover:bg-white/5 transition-colors">
+              {entry.mix ? <MixCard mix={entry.mix} onClick={m => handleMixClick(m, [...personalMixes,...familiarMixes,...bestMixes,...stations])} onPlay={handlePlayMixDirectly} /> : entry.track && <button onClick={() => playTrack(entry.track!, shelfEntries.flatMap(e => e.track ? [e.track] : []))} className="group w-full text-left p-2.5 rounded-xl hover:bg-white/5 transition-colors">
                 <div className="relative aspect-square mb-2"><img src={entry.track.cover_url || '/placeholder.png'} alt="" className="w-full h-full object-cover rounded-lg" />
                   <span className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[#1DB954] text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition"><Play size={18} className="fill-black" /></span></div>
                 <div className="text-sm font-bold truncate">{entry.track.title}</div><div className="text-xs text-zinc-400 truncate mt-1">{entry.track.artist_name}</div>
@@ -462,8 +517,8 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button onClick={() => useNavigationStore.getState().setActiveTab('charts')} className="text-xs font-semibold text-[#1DB954]">Все треки</button>
           </div>
           <p className="text-xs text-zinc-400 mb-3">{chartInfo?.description || 'Рейтинг Deezer; состав зависит от региона источника.'}</p>
-          {loading && !chartInfo && <Skeleton className="h-24 rounded-xl mb-3" />}
-          {!loading && (!chartInfo || chartInfo.stale) && <div role="status" className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3 mb-3 text-sm text-zinc-300">
+          {chartsLoading && !chartInfo && <Skeleton className="h-24 rounded-xl mb-3" />}
+          {!chartsLoading && (!chartInfo || chartInfo.stale) && <div role="status" className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3 mb-3 text-sm text-zinc-300">
             <span>{chartTracks.length ? 'Показываем сохранённую подборку.' : 'Не удалось загрузить подборку.'}</span>
             <button disabled={chartRetrying} onClick={() => void retryCharts()} className="flex items-center gap-1.5 text-[#1DB954] shrink-0 disabled:opacity-50">
               <RefreshCw size={14} className={chartRetrying ? 'animate-spin' : ''} /> Повторить

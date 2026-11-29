@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-const key = 'spoty_mix_tuning_v1'; // gitleaks:allow -- public localStorage namespace, not a credential
+const key = 'spoty_mix_tuning_v1';
 export const clampPercent = (n: unknown, fallback: number) => typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : fallback;
 let saved: any = {};
 try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch { /* Defaults for unavailable storage. */ }

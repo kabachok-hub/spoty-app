@@ -6,6 +6,7 @@ import { api } from './api/client';
 import { PlaybackRuntime } from './platform/PlaybackRuntime';
 import { isNativeClient } from './platform/nativeBridge';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { useTrackArtwork } from './hooks/useTrackArtwork';
 import { ChevronLeft } from 'lucide-react';
 import { DesktopLibrary } from './components/layout/DesktopLibrary';
 import { Header } from './components/layout/Header';
@@ -44,6 +45,7 @@ export const App: React.FC = () => {
   // Initialize audio engine and MediaSession integrations
   // Desktop keyboard shortcuts: Space, Arrows, M, L, F
   useKeyboardShortcuts();
+  useTrackArtwork();
   useEffect(() => {
     if (!isNativeClient()) return;
     const back = (event: Event) => {
@@ -177,7 +179,7 @@ export const App: React.FC = () => {
         {/* Main Content Pages: shifts left / contracts right margin on desktop so content isn't covered */}
         <main
           className={`spoty-main flex-1 min-w-0 transition-all duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
-            isNowPlayingOpen ? 'md:mr-80 lg:mr-[340px]' : 'mr-0'
+            isNowPlayingOpen ? 'spoty-panel-open' : 'mr-0'
           }`}
         >
           <div className="spoty-page-surface glass-surface w-full max-w-2xl md:max-w-5xl lg:max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-2 rounded-2xl">

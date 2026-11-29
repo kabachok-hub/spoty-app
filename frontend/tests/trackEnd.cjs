@@ -1,5 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),ts=require('typescript');
 const crossfade=process.argv.includes('--crossfade'),offline=process.argv.includes('--offline');
+const earlyStream=process.argv.includes('--early-stream');
 const tracks=[1,2,3].map(id=>({id:String(id),title:'Track '+id,artist_name:'Test',duration:crossfade?180:10}));
 const telegram = process.argv.includes('--telegram');
 const warmed=[];
@@ -43,7 +44,7 @@ const modules={
  react:{useRef:value=>{const i=refIndex++;return refs[i]||(refs[i]={current:value});},
  useEffect:(fn,deps)=>{const i=effectIndex++;const old=effects[i];if(!old || deps.some((d,j)=>d!==old.deps[j]))pending.push(()=>{old?.cleanup?.();effects[i]={fn,deps,cleanup:fn()};});}},
  '../store/playerStore':{usePlayerStore:store},'../store/settingsStore':{useSettingsStore:settings},
- '../api/client':{api:{getStreamUrl:id=>'https://audio.test/'+id,preloadTrack:async()=>{},recordHistory:async()=>{}}},
+ '../api/client':{api:{getStreamUrl:(id,q,d,next,early)=>'https://audio.test/'+id+(earlyStream&&early?'?early=true':''),preloadTrack:async()=>{},recordHistory:async()=>{}}},
  './silent_uri':{SILENT_MP3_URI:'data:audio/mpeg;base64,'},
  './playbackDiagnostics':{tracePlayback(){},playbackFailure:()=>({code:'source',message:'Полная запись недоступна'})},
  './telegramAudioBuffer':{bufferedTelegramSource:id=>id!=='1'?source(id):undefined,warmTelegramQueue:async(queue,index)=>{warmed.push({queue,index});},clearTelegramAudioBuffer(){},invalidateTelegramRecording(){}},
@@ -70,11 +71,12 @@ const flush=()=>new Promise(setImmediate);
  }
 
  if(crossfade){
-  const old=audio,standby=context.exports.getStandbyAudio(),loads=standby.loads;
+  const old=audio,standby=context.exports.getStandbyAudio(),loads=standby.loads,oldSource=old.src;
+  if(earlyStream && !offline)assert.equal(oldSource,'https://audio.test/1?early=true');
   old.currentTime=176;old.emit('timeupdate');await flush();await flush();
   audio=context.exports.getActiveAudio();
   assert.equal(state.currentTrack.id,'2');assert.equal(audio,standby);assert.equal(audio.loads,loads,'prepared incoming source must not be reloaded');
-  assert.equal(old.paused,false,'outgoing track must continue during the overlap');assert.equal(old.src,'https://audio.test/1','queue prefetch must not overwrite the outgoing tail');
+  assert.equal(old.paused,false,'outgoing track must continue during the overlap');assert.equal(old.src,oldSource,'queue prefetch must not overwrite the outgoing tail');
   await new Promise(r=>setTimeout(r,120));
   assert(audio.volume>0 && audio.volume<.5);assert(old.volume>0 && old.volume<.5);
   assert(audio.volume+old.volume<=.501,'blend must retain output headroom');

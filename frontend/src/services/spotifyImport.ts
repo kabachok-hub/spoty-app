@@ -1,9 +1,11 @@
 import { api } from '../api/client';
+import { isAxiosError } from 'axios';
 import type { Album, Artist, Track } from '../api/types';
 
 type Reference = { name: string; artist: string; album: string; id: string };
 type Collection = { name: string; key: string; description: string; tracks: Reference[] };
 export type SpotifyLibrary = { artists: Reference[]; tracks: Reference[]; albums: Reference[]; playlists: Collection[] };
+export type SpotifyImportFailure = { label: string; kind: 'artist' | 'track' | 'album' | 'playlist'; spotifyId: string };
 type Row = Record<string, unknown>;
 
 const row = (value: unknown): Row => value && typeof value === 'object' ? value as Row : {};
@@ -11,6 +13,9 @@ const items = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const string = (value: unknown) => typeof value === 'string' ? value.trim() : '';
 const normalized = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 const same = (a: string, b: string) => normalized(a) === normalized(b);
+const artistKey = (value: string) => normalized(value).replace(/^#+\s*(?=\p{L})/u, '').replace(/ё/g, 'е');
+const releaseKey = (value: string) => normalized(value)
+  .replace(/\s+[-–—]\s+|[()[\]]/g, ' ').replace(/\s+/g, ' ').trim();
 const uri = (value: unknown, type: string) => {
   const match = /^(?:spotify:(artist|track|album|playlist):|https:\/\/open\.spotify\.com\/(artist|track|album|playlist)\/)([A-Za-z0-9]{22})(?:\?.*)?$/.exec(string(value));
   return match && (match[1] || match[2]) === type ? match[3] : '';
@@ -62,22 +67,69 @@ function singleMatch<T extends { id: string }>(results: T[]) {
 }
 
 async function findArtist(entry: Reference): Promise<Artist | undefined> {
-  if (!entry.name) return;
+  if (!entry.name) return spotifyArtist(entry);
   const { artists } = await api.search(entry.name, 'artist', 20);
-  const matches = artists.filter(artist => /^\d+$/.test(artist.id) && same(artist.name, entry.name));
-  return singleMatch(matches);
-}
-
-async function findTrack(entry: Reference): Promise<Track | undefined> {
-  if (entry.name && entry.artist) {
-    const { tracks } = await api.search(`${entry.artist} ${entry.name}`, 'track', 20);
-    const matches = tracks.filter(track => same(track.title, entry.name)
-      && (same(track.artist_name, entry.artist) || track.artists?.some(artist => same(artist.name, entry.artist))));
-    const albumMatches = entry.album ? matches.filter(track => same(track.album_title || '', entry.album)) : [];
-    const match = singleMatch(albumMatches.length ? albumMatches : matches);
+  const numeric = artists.filter(artist => /^\d+$/.test(artist.id));
+  const exact = numeric.filter(artist => same(artist.name, entry.name));
+  if (exact.length) return singleMatch(exact) || spotifyArtist(entry);
+  const key = artistKey(entry.name);
+  const aliases = numeric.filter(artist => artistKey(artist.name) === key);
+  if (aliases.length) return singleMatch(aliases) || spotifyArtist(entry);
+  if (key && key !== normalized(entry.name)) {
+    const fallback = await api.search(key, 'artist', 20);
+    const match = singleMatch(fallback.artists.filter(artist => /^\d+$/.test(artist.id) && artistKey(artist.name) === key));
     if (match) return match;
   }
-  if (entry.id) return api.getTrack('sp_' + entry.id).catch(() => undefined);
+  return spotifyArtist(entry);
+}
+
+async function spotifyArtist(entry: Reference): Promise<Artist | undefined> {
+  if (!entry.id) return;
+  const artist = await api.getArtist('sp_' + entry.id).catch(error => {
+    if (isTemporaryFailure(error)) throw error;
+    return undefined;
+  });
+  if (artist?.id === 'sp_' + entry.id && (!entry.name || same(artist.name, entry.name))) return artist;
+}
+
+function trackMatches(track: Track, entry: Reference) {
+  const performer = artistKey(entry.artist);
+  return Boolean(performer && entry.name && releaseKey(track.title) === releaseKey(entry.name)
+    && (artistKey(track.artist_name) === performer || track.artists?.some(artist => artistKey(artist.name) === performer)));
+}
+
+async function findTrack(entry: Reference, findReleases: (name: string) => Promise<Album[]>,
+  findRecent: () => Promise<Track[]>): Promise<Track | undefined> {
+  if (entry.name && entry.artist) {
+    const { tracks } = await api.search(`${entry.artist} ${entry.name}`, 'track', 20);
+    const matches = tracks.filter(track => trackMatches(track, entry));
+    const albumMatches = entry.album ? matches.filter(track => releaseKey(track.album_title || '') === releaseKey(entry.album)) : [];
+    const match = singleMatch(albumMatches.length ? albumMatches : matches);
+    if (match) return match;
+    if (entry.album) {
+      const releases = await findReleases(entry.artist);
+      const release = singleMatch(releases.filter(album => releaseKey(album.title) === releaseKey(entry.album)));
+      if (release) {
+        const album = await api.getAlbum(release.id);
+        const recording = singleMatch((album.tracks || []).filter(track => trackMatches(track, entry)));
+        if (recording) return recording;
+      }
+      if (releaseKey(entry.album) === releaseKey(entry.name)) {
+        const played = singleMatch((await findRecent()).filter(track => trackMatches(track, entry)));
+        if (played && /^\d+$/.test(played.id)) {
+          const current = await api.getTrack(played.id).catch(error => {
+            if (isTemporaryFailure(error)) throw error;
+            return undefined;
+          });
+          if (current && trackMatches(current, entry) && releaseKey(current.album_title || '') === releaseKey(entry.album)) return current;
+        }
+      }
+    }
+  }
+  if (entry.id) return api.getTrack('sp_' + entry.id).catch(error => {
+    if (isTemporaryFailure(error)) throw error;
+    return undefined;
+  });
 }
 
 async function findAlbum(entry: Reference): Promise<Album | undefined> {
@@ -93,6 +145,19 @@ async function importMarker(key: string) {
 
 let importRunning = false;
 
+class CatalogueTemporarilyUnavailable extends Error {
+  constructor() {
+    super('Каталог временно недоступен. Уже перенесённое сохранено. Нажми «Повторить импорт», когда каталог снова заработает.');
+  }
+}
+
+function isTemporaryFailure(error: unknown) {
+  if (!isAxiosError(error)) return false;
+  const status = error.response?.status;
+  return status === 429 || status === 502 || status === 503 || status === 504
+    || error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK';
+}
+
 export async function importSpotifyLibrary(library: SpotifyLibrary, owner: number,
   currentOwner: () => number | undefined, onProgress: (message: string) => void) {
   if (importRunning) throw new Error('Импорт уже выполняется.');
@@ -107,25 +172,66 @@ export async function importSpotifyLibrary(library: SpotifyLibrary, owner: numbe
 async function copyLibrary(library: SpotifyLibrary, owner: number,
   currentOwner: () => number | undefined, onProgress: (message: string) => void) {
   const [followed, favorites, playlists] = await Promise.all([
-    api.getMyFollowing(), api.getMyFavoriteIds(), api.getMyPlaylists(),
+    api.getMyFollowing(), api.getMyFavorites(), api.getMyPlaylists(),
   ]);
   const followingIds = new Set(followed.map(artist => artist.id));
-  const favoriteIds = new Set(favorites);
-  const failures: string[] = [];
+  const favoriteIds = new Set(favorites.map(track => track.id));
+  const failures: SpotifyImportFailure[] = [];
   const result = { artists: 0, tracks: 0, playlists: 0, albums: 0, failures };
   const trackCache = new Map<string, Track | undefined>();
+  const artistsByName = new Map<string, Artist | undefined>();
+  const albumsByArtist = new Map<string, Album[]>();
+  let recent: Track[] | undefined;
   const checkAccount = () => {
     if (currentOwner() !== owner) throw new Error('Аккаунт Spoty сменился. Импорт остановлен.');
   };
-  const attempt = async (label: string, action: () => Promise<void>) => {
+  const attempt = async (kind: SpotifyImportFailure['kind'], label: string, spotifyId: string, action: () => Promise<void>) => {
     checkAccount();
-    onProgress(label);
-    try { await action(); } catch { failures.push(label); }
+    onProgress(`Обрабатываем «${label}»…`);
+    try { await action(); } catch (error) {
+      if (error instanceof CatalogueTemporarilyUnavailable) throw error;
+      failures.push({ label, kind, spotifyId });
+    }
     checkAccount();
+  };
+  const queryCatalogue = async <T>(query: () => Promise<T>): Promise<T> => {
+    const request = async (mayRetry: boolean): Promise<T> => {
+      checkAccount();
+      try {
+        return await query();
+      } catch (error) {
+        if (!isTemporaryFailure(error)) throw error;
+        if (!mayRetry) throw new CatalogueTemporarilyUnavailable();
+        const retryAfter = isAxiosError(error) ? Number(error.response?.headers['retry-after']) : NaN;
+        const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 30) : 3;
+        onProgress('Каталог временно недоступен. Повторяем запрос…');
+        await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+        return request(false);
+      }
+    };
+    return request(true);
+  };
+  const resolveArtist = async (entry: Reference) => {
+    const key = artistKey(entry.name);
+    if (!artistsByName.has(key)) {
+      const followedMatch = singleMatch(followed.filter(artist => /^\d+$/.test(artist.id) && artistKey(artist.name) === key));
+      artistsByName.set(key, followedMatch || await findArtist(entry));
+    }
+    return artistsByName.get(key);
+  };
+  const findReleases = async (name: string) => {
+    const artist = await resolveArtist({ name, id: '', artist: '', album: '' });
+    if (!artist || !/^\d+$/.test(artist.id)) return [];
+    if (!albumsByArtist.has(artist.id)) albumsByArtist.set(artist.id, await api.getArtistAlbums(artist.id));
+    return albumsByArtist.get(artist.id)!;
+  };
+  const findRecent = async () => {
+    recent ??= await api.getMyHistory();
+    return recent;
   };
   const resolveTrack = async (entry: Reference) => {
     const key = identity(entry);
-    if (!trackCache.has(key)) trackCache.set(key, await findTrack(entry));
+    if (!trackCache.has(key)) trackCache.set(key, await queryCatalogue(() => findTrack(entry, findReleases, findRecent)));
     return trackCache.get(key);
   };
   const saveCollection = async (name: string, key: string, description: string, tracks: Track[]) => {
@@ -143,8 +249,8 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
     }
   };
 
-  for (const entry of unique(library.artists)) await attempt(entry.name || entry.id, async () => {
-    const artist = await findArtist(entry);
+  for (const entry of unique(library.artists)) await attempt('artist', entry.name || entry.id, entry.id, async () => {
+    const artist = await queryCatalogue(() => resolveArtist(entry));
     if (!artist) throw new Error('Artist unavailable or ambiguous');
     checkAccount();
     if (!followingIds.has(artist.id)) {
@@ -153,8 +259,11 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
     }
     result.artists++;
   });
-  for (const entry of unique(library.tracks)) await attempt(entry.name || entry.id, async () => {
-    const track = await resolveTrack(entry);
+  for (const entry of unique(library.tracks)) await attempt('track', entry.name || entry.id, entry.id, async () => {
+    const saved = singleMatch(favorites.filter(track => trackMatches(track, entry)
+      && (track.album_title ? releaseKey(track.album_title) === releaseKey(entry.album)
+        : Boolean(entry.album && releaseKey(entry.album) === releaseKey(entry.name)))));
+    const track = saved || await resolveTrack(entry);
     if (!track) throw new Error('Track unavailable');
     checkAccount();
     if (!favoriteIds.has(track.id)) {
@@ -163,9 +272,9 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
     }
     result.tracks++;
   });
-  for (const entry of library.playlists) await attempt(entry.name, async () => {
+  for (const entry of library.playlists) await attempt('playlist', entry.name, entry.key, async () => {
     const tracks: Track[] = [];
-    for (const reference of entry.tracks) await attempt(`${entry.name} · ${reference.name || reference.id}`, async () => {
+    for (const reference of entry.tracks) await attempt('track', `${entry.name} · ${reference.name || reference.id}`, reference.id, async () => {
       const track = await resolveTrack(reference);
       if (!track) throw new Error('Track unavailable');
       tracks.push(track);
@@ -174,10 +283,10 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
     await saveCollection(entry.name, 'playlist:' + entry.key, entry.description, tracks);
     result.playlists++;
   });
-  for (const entry of unique(library.albums)) await attempt(entry.name || entry.id, async () => {
-    const album = await findAlbum(entry);
+  for (const entry of unique(library.albums)) await attempt('album', entry.name || entry.id, entry.id, async () => {
+    const album = await queryCatalogue(() => findAlbum(entry));
     if (!album) throw new Error('Album unavailable or ambiguous');
-    const details = await api.getAlbum(album.id);
+    const details = await queryCatalogue(() => api.getAlbum(album.id));
     if (!details.tracks?.length) throw new Error('Album has no tracks');
     await saveCollection(album.title, 'album:' + identity(entry), album.artist_name, details.tracks);
     result.albums++;

@@ -4,6 +4,15 @@
 .spoty-ui #root{isolation:isolate;min-width:0}
 .spoty-ui #root>div{overflow-x:clip;overflow-y:visible}
 .spoty-ui .spoty-main{min-width:0;overflow:clip}
+@media(min-width:768px){
+  :root{--spoty-panel-width:min(44vw,calc(320px + var(--spoty-panel-extra,0px)))}
+  .spoty-ui .spoty-panel-open{margin-right:var(--spoty-panel-width);transition-property:transform}
+  .spoty-now-playing.spoty-now-playing{width:var(--spoty-panel-width)}
+  .spoty-panel-grip{position:absolute;z-index:25;inset:0 auto 0 0;width:9px;cursor:ew-resize;touch-action:none}
+  .spoty-panel-grip::after{content:"";position:absolute;top:45%;left:2px;height:40px;width:3px;border-radius:4px;background:#ffffff42}
+  .spoty-panel-grip:hover::after,.spoty-panel-grip:focus-visible::after{background:#a5f3ce}
+}
+@media(min-width:1024px){:root{--spoty-panel-width:calc(340px + var(--spoty-panel-extra,0px))}}
 .spoty-ui .spoty-page-surface{min-width:0;max-width:100%}
 .spoty-ui header{isolation:isolate;position:sticky;top:0}
 .spoty-ui header>div{min-width:0}
@@ -129,6 +138,52 @@
 .spoty-mood-card:hover .spoty-mood-action,
 .spoty-mood-card[aria-pressed="true"] .spoty-mood-action { background: var(--mood-accent); color: #152024; }
 
+.spoty-daily-open { display: flex; align-items: center; text-align: start; min-width: 0; flex: 1; gap: 12px; }
+.spoty-daily-play { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; }
+.spoty-daily-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; }
+.spoty-daily-tile { min-width: 0; display: flex; align-items: center; gap: 4px; border-inline-start: 3px solid; padding: 7px; border-radius: 10px; background: rgb(25 31 33 / 95%); }
+.spoty-daily-open { gap: 10px; min-height: 48px; }
+.spoty-daily-open img { width: 48px; height: 48px; border-radius: 5px; object-fit: cover; }
+.spoty-daily-play { color: #e2ebe6; background: rgb(255 255 255 / 7%); }
+.spoty-daily-play:hover, .spoty-daily-play[aria-pressed="true"] { background: #a5f3ce; color: #11231b; }
+@media (max-width: 600px) {
+  .spoty-daily-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spoty-daily-open { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .spoty-daily-open > span { max-width: 100%; }
+  .spoty-daily-tile { position: relative; padding: 10px; }
+  .spoty-daily-open img { width: 40px; height: 40px; }
+  .spoty-daily-play { position: absolute; right: 6px; top: 5px; }
+  .spoty-daily-open:not(:has(img)) { padding-top: 42px; }
+}
+@media (max-width: 1023px) {
+  .spoty-player-art { touch-action: pan-x pinch-zoom; }
+  .spoty-player-with-canvas { isolation: isolate; }
+  .spoty-player-with-canvas .spoty-player-art { min-height: clamp(150px, 38dvh, 440px); }
+  .spoty-player-with-canvas .spoty-player-art .spoty-fullscreen-canvas[data-testid="track-canvas"] {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .spoty-player-with-canvas .spoty-player-art .spoty-fullscreen-canvas[data-testid="track-canvas"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgb(0 0 0 / 62%), transparent 22%, rgb(0 0 0 / 10%) 42%, rgb(0 0 0 / 82%) 68%, #111 100%);
+  }
+  .spoty-player-with-canvas .spoty-player-art .spoty-fullscreen-canvas video {
+    object-fit: cover;
+    object-position: center 20%;
+  }
+}
 .spoty-fullscreen-columns {
   position: relative;
   z-index: 1;
@@ -138,20 +193,87 @@
   flex: 1;
   min-height: 0;
   width: min(100%, 1360px);
-  margin: 16px auto 0;
+  margin: 8px auto 0;
 }
 
 .spoty-fullscreen-main {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
-  padding: 0 4px 4px;
-  padding-block-start: clamp(12px, calc(12dvh - 62px), 48px);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 0 8px 4px;
 }
 
-.spoty-fullscreen-canvas {
-  aspect-ratio: 9 / 16;
-  height: clamp(180px, 43dvh, 420px);
+.spoty-fullscreen-main::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .spoty-fullscreen-controls {
+    position: relative;
+    z-index: 2;
+  }
+
+  .spoty-fullscreen-main .spoty-fullscreen-canvas[data-testid="track-canvas"] {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    -webkit-mask-image:
+      linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%),
+      linear-gradient(180deg, transparent 0%, #000 6%, #000 66%, transparent 97%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+      linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%),
+      linear-gradient(180deg, transparent 0%, #000 6%, #000 66%, transparent 97%);
+    mask-composite: intersect;
+  }
+
+  .spoty-fullscreen-main .spoty-fullscreen-canvas::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgb(12 12 14 / 38%) 0%,
+      transparent 14%,
+      transparent 46%,
+      rgb(12 12 14 / 58%) 64%,
+      rgb(14 14 16 / 88%) 80%,
+      rgb(14 14 16 / 98%) 96%
+    );
+  }
+
+  .spoty-fullscreen-main .spoty-fullscreen-canvas img {
+    filter: blur(32px) brightness(.45);
+    opacity: .24;
+    transform: scale(1.08);
+  }
+
+  .spoty-fullscreen-main .spoty-fullscreen-canvas video {
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    object-position: center 20%;
+    mask-image: none;
+  }
 }
 
 .spoty-fullscreen-details {

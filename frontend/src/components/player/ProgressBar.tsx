@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useId, useState, useMemo, useRef } from 'react';
 import { usePlayerStore } from '../../store/playerStore';
 import { useCustomizationStore } from '../../store/customizationStore';
 
@@ -141,6 +141,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({ showTime = true, class
   const [dragTime, setDragTime] = useState(0);
   const dragTimeRef = useRef(0);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const waveGradientId = useId();
 
   const currentSec = isDragging ? dragTime : currentTime;
   const progressPercent = duration > 0 ? (currentSec / duration) * 100 : 0;
@@ -231,25 +232,18 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({ showTime = true, class
         {sliderStyle === 'wave' && (
           <div className="w-full h-3.5 flex items-center relative overflow-hidden">
             <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 10">
-              {/* Background wave track */}
+              <defs>
+                <linearGradient id={waveGradientId} x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset={`${clampedPercent}%`} stopColor="var(--accent-color, #1DB954)" />
+                  <stop offset={`${clampedPercent}%`} stopColor="white" stopOpacity="0.22" />
+                </linearGradient>
+              </defs>
               <path
                 d="M 0 5 Q 5 1.5, 10 5 T 20 5 T 30 5 T 40 5 T 50 5 T 60 5 T 70 5 T 80 5 T 90 5 T 100 5"
                 fill="none"
-                stroke="rgba(255, 255, 255, 0.22)"
+                stroke={`url(#${waveGradientId})`}
                 strokeWidth="2"
                 strokeLinecap="round"
-              />
-              {/* Filled wave track */}
-              <path
-                d="M 0 5 Q 5 1.5, 10 5 T 20 5 T 30 5 T 40 5 T 50 5 T 60 5 T 70 5 T 80 5 T 90 5 T 100 5"
-                fill="none"
-                stroke="var(--accent-color, #1DB954)"
-                strokeWidth="2.8"
-                strokeLinecap="round"
-                pathLength="100"
-                strokeDasharray="100"
-                strokeDashoffset={100 - clampedPercent}
-                style={{ filter: 'drop-shadow(0 0 6px var(--accent-glow, rgba(29,185,84,0.6)))' }}
               />
             </svg>
           </div>

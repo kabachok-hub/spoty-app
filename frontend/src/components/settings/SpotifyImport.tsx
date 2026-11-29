@@ -1,10 +1,23 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { FileUp } from 'lucide-react';
 import { api, apiClient } from '../../api/client';
-import { importSpotifyLibrary, parseSpotifyLibrary, type SpotifyLibrary } from '../../services/spotifyImport';
+import { importSpotifyLibrary, parseSpotifyLibrary, type SpotifyImportFailure, type SpotifyLibrary } from '../../services/spotifyImport';
 import { useUserStore } from '../../store/userStore';
 import { isNativeClient, nativeCall } from '../../platform/nativeBridge';
 import { readSpotifyExport, SpotifyExportError } from '../../services/spotifyExportFiles';
+
+const storageKey = (owner: number) => `spoty:spotify-import-pending:${owner}`;
+const typeLabel = { artist: 'Исполнитель', track: 'Трек', album: 'Альбом', playlist: 'Плейлист' };
+
+function readPending(owner: number): SpotifyImportFailure[] {
+  try {
+    const rows: SpotifyImportFailure[] = JSON.parse(localStorage.getItem(storageKey(owner)) || '[]');
+    return Array.isArray(rows) ? rows.slice(0, 1000).filter(row => row && typeof row.label === 'string'
+      && Object.prototype.hasOwnProperty.call(typeLabel, row.kind) && typeof row.spotifyId === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 export function SpotifyImport() {
   const owner = useUserStore(state => state.user?.telegram_id);
@@ -13,9 +26,17 @@ export function SpotifyImport() {
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<Awaited<ReturnType<typeof importSpotifyLibrary>>>();
+  const [pending, setPending] = useState<{ owner: number; rows: SpotifyImportFailure[] }>();
+  const [attempted, setAttempted] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [authorization, setAuthorization] = useState<{ id: string; authorize_url: string }>();
   const [unavailable, setUnavailable] = useState<string[]>([]);
+  useEffect(() => {
+    setResult(undefined);
+    setLibrary(undefined);
+    setAttempted(false);
+    setPending(owner && owner !== 999999999 ? { owner, rows: readPending(owner) } : undefined);
+  }, [owner]);
   useEffect(() => {
     const controller = new AbortController();
     apiClient.get('/spotify-import/config', { signal: controller.signal })
@@ -68,6 +89,7 @@ export function SpotifyImport() {
     if (popup) popup.opener = null;
     setLibrary(undefined);
     setResult(undefined);
+    setAttempted(false);
     setUnavailable([]);
     setError('');
     setBusy(true);
@@ -91,6 +113,7 @@ export function SpotifyImport() {
     event.target.value = '';
     setLibrary(undefined);
     setResult(undefined);
+    setAttempted(false);
     setUnavailable([]);
     setError('');
     if (!files.length) return;
@@ -113,11 +136,18 @@ export function SpotifyImport() {
     if (busy || currentOwner() !== owner) return;
     setError('');
     setResult(undefined);
+    setAttempted(true);
     setBusy(true);
     setProgress('Проверяем библиотеку…');
     try {
-      const imported = await importSpotifyLibrary(selected, owner, currentOwner, name => setProgress(`Обрабатываем «${name}»…`));
+      const imported = await importSpotifyLibrary(selected, owner, currentOwner, name => setProgress(name));
+      if (currentOwner() !== owner) return;
       setResult(imported);
+      setPending({ owner, rows: imported.failures });
+      try {
+        if (imported.failures.length) localStorage.setItem(storageKey(owner), JSON.stringify(imported.failures.slice(0, 1000)));
+        else localStorage.removeItem(storageKey(owner));
+      } catch { /* The current result remains available if storage is full. */ }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Импорт прерван. Попробуй ещё раз.');
     } finally {
@@ -150,20 +180,27 @@ export function SpotifyImport() {
       <p>Артисты: {library.artists.length} · Треки: {library.tracks.length} · Плейлисты: {library.playlists.length} · Альбомы: {library.albums.length}</p>
       {library.albums.length > 0 && <p>Сохранённые альбомы появятся как плейлисты.</p>}
       <button type="button" className="spoty-setting-action" disabled={busy} onClick={() => void begin(library)}>
-        {result ? 'Повторить импорт' : 'Перенести в медиатеку'}
+        {attempted ? 'Повторить импорт' : 'Перенести в медиатеку'}
       </button>
     </div>}
     {progress && <p role="status" className="mt-3 break-words">{progress}</p>}
     {error && <p role="alert" className="mt-3 text-rose-300">{error}</p>}
     {unavailable.length > 0 && <p className="mt-2 text-sm">Spotify ограничил доступ к плейлистам: {unavailable.join(', ')}.</p>}
-    {result && <div role="status" className="mt-3 space-y-2 text-sm">
-      <p>В медиатеке: {result.artists} артистов, {result.tracks} треков, {result.playlists} плейлистов, {result.albums} альбомов.</p>
-      {result.failures.length > 0 && <details>
-        <summary>Пропущено: {result.failures.length}</summary>
-        <ul className="mt-2 max-h-40 list-disc overflow-y-auto pl-4">
-          {result.failures.map((label, index) => <li key={index} className="break-words">{label}</li>)}
-        </ul>
-      </details>}
-    </div>}
+    {result && pending?.owner === owner && <p role="status" className="mt-3 text-sm">
+      В медиатеке: {result.artists} артистов, {result.tracks} треков, {result.playlists} плейлистов, {result.albums} альбомов.
+    </p>}
+    {pending?.owner === owner && pending.rows.length > 0 && <details className="mt-3 text-sm">
+      <summary>Ожидают переноса: {pending.rows.length}</summary>
+      <ul className="mt-2 max-h-40 list-disc overflow-y-auto pl-4">
+        {pending.rows.map(({ label, kind, spotifyId }, index) => <li key={index} className="break-words">
+          <span className="text-zinc-400">{typeLabel[kind]} · </span>{label}
+          {/^[A-Za-z0-9]{22}$/.test(spotifyId) && <> · <a className="text-emerald-300"
+            href={`https://open.spotify.com/${kind}/${spotifyId}`} target="_blank" rel="noreferrer">Spotify</a></>}
+          {kind === 'track' && <> · <a className="text-emerald-300"
+            href={`https://soundcloud.com/search/sounds?q=${encodeURIComponent(label)}`}
+            target="_blank" rel="noreferrer">Искать на SoundCloud</a></>}
+        </li>)}
+      </ul>
+    </details>}
   </section>;
 }

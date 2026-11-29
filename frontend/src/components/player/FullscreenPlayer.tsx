@@ -1,7 +1,9 @@
-import { ArtistNames } from './ArtistNames';
+import { ArtistNames, useTrackArtistCredits } from './ArtistNames';
+import { hasMutedArtist, isAutomaticMix } from '../../store/recommendationPreferences';
 import { trackShareUrl } from '../../platform/publicSite';
 import { TrackCanvas, useTrackCanvas } from './TrackCanvas';
 import { refreshRecording } from '../../hooks/refreshRecording';
+import { showArtworkFallback } from '../../hooks/useTrackArtwork';
 import { isNativeClient, nativeCall } from '../../platform/nativeBridge';
 import React, { useEffect, useState, useCallback } from 'react';
 import {
@@ -39,6 +41,7 @@ import { useNavigationStore } from '../../store/navigationStore';
 import { api, apiClient } from '../../api/client';
 import { Track } from '../../api/types';
 import { useCustomizationStore } from '../../store/customizationStore';
+import { useSettingsStore } from '../../store/settingsStore';
 
 type PlayerTab = 'player' | 'lyrics' | 'similar';
 
@@ -73,6 +76,12 @@ export const FullscreenPlayer: React.FC = () => {
   const { isActive: isTimerActive, timeLeft, formatTime } = useSleepTimer();
 
   const [activeTab, setActiveTab] = useState<PlayerTab>('player');
+  const swipe = React.useRef<{ x: number; y: number } | null>(null);
+  const english = useSettingsStore(s => s.language === 'en');
+  const signedIn = useUserStore(s => !!s.user && s.user.telegram_id !== 999999999);
+  const mutedArtists = useUserStore(s => s.mutedArtists);
+  const toggleMixArtist = useUserStore(s => s.toggleMixArtist);
+  const credits = useTrackArtistCredits(isFullscreen ? currentTrack : null);
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1024px)');
@@ -82,14 +91,6 @@ export const FullscreenPlayer: React.FC = () => {
     return () => media.removeEventListener('change', update);
   }, []);
   const canvas = useTrackCanvas(currentTrack?.id, isFullscreen);
-  const [narrow, setNarrow] = useState(() => window.innerWidth < 768);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 767px)');
-    const changed = () => setNarrow(media.matches);
-    changed(); media.addEventListener('change', changed);
-    return () => media.removeEventListener('change', changed);
-  }, []);
-  const mobileCanvas = !!canvas && narrow && activeTab === 'player';
   const [sleepTimerOpen, setSleepTimerOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
@@ -261,16 +262,15 @@ export const FullscreenPlayer: React.FC = () => {
   return (
     <>
       <div
-        className={`fixed inset-0 z-50 isolate flex flex-col text-white p-5 pb-6 select-none animate-slide-up safe-bottom safe-top overflow-y-auto overscroll-contain touch-pan-y no-scrollbar ${
+        className={`fixed inset-0 z-50 flex flex-col text-white ${wide ? 'p-4 pb-3 pt-3' : 'p-5 pb-4'} select-none animate-slide-up safe-bottom safe-top overflow-y-auto overscroll-contain touch-pan-y no-scrollbar ${canvas && (wide || activeTab === 'player') ? 'spoty-player-with-canvas' : ''} ${
           bgType !== 'none'
             ? 'bg-black/80 backdrop-blur-2xl'
             : 'bg-[#121212]'
         }`}
       >
-        {mobileCanvas && <TrackCanvas src={canvas!} cover={currentTrack.cover_url || ''} title={currentTrack.title} playing={isPlaying} fullscreen backdrop />}
 
         {/* ── Top Header ── */}
-        <div className="relative z-10 flex items-center justify-between flex-shrink-0">
+        <div className="flex items-center justify-between flex-shrink-0">
           <button
             onClick={handleClose}
             className="p-2 -ml-2 text-zinc-300 hover:text-white transition"
@@ -281,10 +281,10 @@ export const FullscreenPlayer: React.FC = () => {
 
           <div className="flex flex-col items-center text-center">
             <span className="text-[10px] uppercase font-bold tracking-widest text-zinc-400">
-              Playing from
+              {english ? 'Playing from' : 'Источник'}
             </span>
             <span className="text-xs font-semibold text-zinc-200 truncate max-w-[200px]">
-              {currentTrack.album_title || currentTrack.artist_name}
+              {currentTrack.playback_context?.title || currentTrack.album_title || currentTrack.artist_name}
             </span>
           </div>
 
@@ -346,8 +346,23 @@ export const FullscreenPlayer: React.FC = () => {
               {showMoreMenu && (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="absolute right-0 top-10 z-50 w-56 bg-[#282828] border border-white/15 rounded-2xl shadow-2xl py-1.5 text-sm text-zinc-200 animate-fade-in backdrop-blur-xl"
+                  className="absolute right-0 top-10 z-50 w-64 max-h-[65dvh] overflow-y-auto bg-[#282828] border border-white/15 rounded-2xl shadow-2xl py-1.5 text-sm text-zinc-200 animate-fade-in backdrop-blur-xl"
                 >
+                  <DislikeButton track={currentTrack} label />
+                  {isAutomaticMix(currentTrack.playback_context) && <details className="px-3.5 py-2 text-sm">
+                    <summary className="cursor-pointer">{english ? 'Why this track?' : 'Почему этот трек?'}</summary>
+                    <p className="mt-2 text-zinc-300">{[currentTrack.playback_context?.title, currentTrack.badge ||
+                      (typeof currentTrack.is_familiar === 'boolean' ? currentTrack.is_familiar
+                        ? (english ? 'From your listening history' : 'Знакомый трек')
+                        : (english ? 'Discovery' : 'Музыкальное открытие') : '')].filter(Boolean).join(' · ')}</p>
+                  </details>}
+                  {signedIn && (credits?.length ? credits : [{ id: currentTrack.artist_id || '', name: currentTrack.artist_name }]).map(artist => {
+                    const muted = hasMutedArtist(mutedArtists, artist);
+                    return <button key={artist.id || artist.name} type="button" aria-pressed={muted}
+                      className="w-full px-3.5 py-2.5 text-left hover:bg-white/10" onClick={() => toggleMixArtist(artist)}>
+                      {muted ? (english ? 'Return to mixes' : 'Вернуть в миксы') : (english ? 'Hide from mixes' : 'Убрать из миксов')} · {artist.name}
+                    </button>;
+                  })}
                   <button
                     onClick={handleRefreshTrack}
                     disabled={isRefreshing}
@@ -391,8 +406,24 @@ export const FullscreenPlayer: React.FC = () => {
         {/* ── Album Artwork ── */}
         <div className={wide ? 'spoty-fullscreen-columns' : 'flex flex-1 min-h-0 flex-col'}>
           <section className={wide ? 'spoty-fullscreen-main' : 'contents'}>
-        {(wide || activeTab !== 'lyrics') && !mobileCanvas && <div className="my-3 flex items-center justify-center flex-shrink-0">
-          {canvas ? <TrackCanvas src={canvas} cover={currentTrack.cover_url || ''} title={currentTrack.title} playing={isPlaying} fullscreen expanded={wide} /> : playerStyle === 'vinyl' ? (
+        {(wide || activeTab !== 'lyrics') && <div className={`spoty-player-art flex items-center justify-center ${wide ? 'flex-1 min-h-[150px] my-0 mb-2' : activeTab === 'player' ? 'flex-1 min-h-[140px] my-2' : 'my-3 flex-shrink-0'}`}
+          onTouchStart={e => {
+            const t = e.touches[0];
+            swipe.current = !wide && activeTab === 'player' && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+          }}
+          onTouchCancel={() => { swipe.current = null; }}
+          onTouchEnd={e => {
+            const start = swipe.current;
+            swipe.current = null;
+            const t = e.changedTouches[0];
+            if (!start || !t || e.touches.length) return;
+            const dy = start.y - t.clientY;
+            if (dy > 56 && dy > 1.5 * Math.abs(start.x - t.clientX)) {
+              haptic.selection();
+              setActiveTab('lyrics');
+            }
+          }}>
+          {canvas ? <TrackCanvas src={canvas} cover={currentTrack.cover_url || ''} title={currentTrack.title} playing={isPlaying} fullscreen expanded /> : playerStyle === 'vinyl' ? (
             /* VINYL RECORD MODE (Dootify Vinyl Style) */
             <div className="relative aspect-square w-full max-w-[260px] sm:max-w-[310px] max-h-[34vh] flex items-center justify-center">
               {/* Spinning Vinyl Disc */}
@@ -408,6 +439,7 @@ export const FullscreenPlayer: React.FC = () => {
                 <div className="w-[48%] h-[48%] rounded-full overflow-hidden relative shadow-inner border-2 border-black/40">
                   <img
                     src={currentTrack.cover_url || '/placeholder.png'}
+                    onError={showArtworkFallback}
                     alt={currentTrack.title}
                     className={`w-full h-full object-cover ${
                       coverFilter !== 'none' ? `filter-cover-${coverFilter}` : ''
@@ -429,6 +461,7 @@ export const FullscreenPlayer: React.FC = () => {
             >
               <img
                 src={currentTrack.cover_url || '/placeholder.png'}
+                onError={showArtworkFallback}
                 alt={currentTrack.title}
                 className={`w-full h-full object-cover ${
                   coverFilter !== 'none' ? `filter-cover-${coverFilter}` : ''
@@ -439,7 +472,7 @@ export const FullscreenPlayer: React.FC = () => {
         </div>}
 
         {/* ── Lyrics / Player / Similar Tab Bar ── */}
-        {!wide && <div className="relative z-10 flex gap-1 bg-white/6 rounded-xl p-1 mb-3 flex-shrink-0">
+        {!wide && <div className="flex gap-1 bg-white/6 rounded-xl p-1 mb-3 flex-shrink-0">
           <button
             onClick={() => { haptic.selection(); setActiveTab('player'); }}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition ${
@@ -477,7 +510,7 @@ export const FullscreenPlayer: React.FC = () => {
 
         {/* ── Track Meta & Controls (Player Tab) ── */}
         {(wide || activeTab === 'player') && (
-          <div className={`relative z-10 space-y-3 flex-1 ${mobileCanvas ? 'flex flex-col justify-end' : ''}`}>
+          <div className={wide ? 'spoty-fullscreen-controls space-y-2.5 flex-none' : 'space-y-2.5 flex-none'}>
             {/* Title & Like */}
             <div className={`grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3 ${
               titleAlign === 'center' ? 'text-center' : titleAlign === 'right' ? 'text-right' : 'text-left'
@@ -492,7 +525,8 @@ export const FullscreenPlayer: React.FC = () => {
                 }`}>
                   {showArtistAvatar && (
                     <img
-                      src={currentTrack.cover_url || '/placeholder.png'}
+                      src={currentTrack.artist_picture || currentTrack.cover_url || '/placeholder.png'}
+                      onError={showArtworkFallback}
                       alt=""
                       className="w-4 h-4 rounded-full object-cover flex-shrink-0"
                     />
@@ -630,7 +664,7 @@ export const FullscreenPlayer: React.FC = () => {
                 <TrackCanvas src={canvas} cover={currentTrack.cover_url || ''} title={currentTrack.title}
                   playing={isPlaying} fullscreen compact />
               ) : (
-                <img src={currentTrack.cover_url || '/placeholder.png'} alt="" className="size-14 rounded-xl object-cover shrink-0" />
+                <img src={currentTrack.cover_url || '/placeholder.png'} onError={showArtworkFallback} alt="" className="size-14 rounded-xl object-cover shrink-0" />
               )}
               <div className="min-w-0 flex-1"><h2 className="text-lg font-extrabold text-white truncate">{currentTrack.title}</h2>
               <p className="text-sm text-zinc-400 truncate"><ArtistNames track={currentTrack} /></p></div>

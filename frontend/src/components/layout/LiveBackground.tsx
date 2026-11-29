@@ -15,6 +15,7 @@ export function extractYouTubeId(url: string): string | null {
 
 export const LiveBackground: React.FC = () => {
   const backgroundVideo = useRef<HTMLVideoElement>(null);
+  const playedBackground = useRef('');
   const visualMode = useVisualMode();
   const hidden = useDecorativeHidden();
   const budget = visualBudget();
@@ -524,13 +525,14 @@ export const LiveBackground: React.FC = () => {
     const play = () => { void video.play().catch(() => {}); };
     play();
     // A restored window can retain a paused or stalled decoder. Recover once.
-    const recovery = window.setTimeout(() => {
+    // A fresh download is allowed to finish buffering without restarting it.
+    const recovery = playedBackground.current === videoSrc ? window.setTimeout(() => {
       if (decorativeHidden() || visualBudget().freezeVideo) return;
       const advanced = frame === undefined ? video.currentTime !== start : drewFrame;
       if (!video.paused && advanced) return;
       video.load();
       play();
-    }, 2000);
+    }, 2000) : undefined;
     return () => {
       window.clearTimeout(recovery);
       if (frame !== undefined) video.cancelVideoFrameCallback?.(frame);
@@ -592,6 +594,8 @@ export const LiveBackground: React.FC = () => {
           <img
             src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
             alt="YouTube backdrop"
+            decoding="async"
+            fetchPriority="low"
             className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-70 pointer-events-none"
           />
           <div
@@ -632,6 +636,7 @@ export const LiveBackground: React.FC = () => {
           <video
             key={videoSrc}
             ref={backgroundVideo}
+            onPlaying={() => { playedBackground.current = videoSrc; }}
             preload={budget.freezeVideo && bgType === 'video_preset' ? 'none' : 'auto'}
             poster={bgType === 'video_preset' ? selectedPreset.previewUrl : undefined}
             loop
@@ -674,6 +679,8 @@ export const LiveBackground: React.FC = () => {
           <img
             src={customBgUrl}
             alt="custom background"
+            decoding="async"
+            fetchPriority="low"
             className={`absolute inset-0 w-full h-full pointer-events-none ${positionClass} ${
               bgFit === 'cover' ? 'object-cover' : bgFit === 'ambient' ? 'object-cover' : 'object-contain'
             }`}

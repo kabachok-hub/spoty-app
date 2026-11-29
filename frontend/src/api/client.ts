@@ -1,11 +1,13 @@
 import axios from 'axios';
 import { useMixTuning } from '../store/mixTuning';
+import { useUserStore } from '../store/userStore';
 import { readAuthToken } from '../platform/authStorage';
 import { recordingVersion } from '../hooks/recordingVersions';
-import { isHiddenTrack } from '../store/recommendationPreferences';
+import { excludedFromMix } from '../store/recommendationPreferences';
 import { Track, Artist, Album, Playlist, User, SearchResults, ChartsData, AdminStats, AdminUserItem, SyncRequestResponse, SyncCheckResponse, UserStats, RecentContextItem } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '') + '/api/v1';
+const mixRequests = new Map<string, { tracks: Promise<{ rows: Track[]; prepared?: string }>; expires: number }>();
 
 export const apiClient = axios.create({
   baseURL: API_BASE,
@@ -72,23 +74,52 @@ export const api = {
     const res = await apiClient.get<Playlist>(`/search/playlists/${id}`);
     return res.data;
   },
-  getMixTracks: async (query: string, limit = 50, forceRefresh = false, mixId?: string): Promise<Track[]> => {
-    const res = await apiClient.get<Track[]>('/recommendations/mix/tracks', {
-      params: { q: query, limit, force_refresh: forceRefresh, novelty: useMixTuning.getState().novelty, diversity: useMixTuning.getState().diversity, ...(mixId ? { mix_id: mixId } : {}) },
-    });
-    return res.data.filter(t => !isHiddenTrack(t));
+  getMixTracks: async (query: string, limit = 50, forceRefresh = false, mixId?: string,
+    prepareFallback?: (tracks: Track[]) => void): Promise<Track[]> => {
+    const { novelty, diversity } = useMixTuning.getState();
+    const owner = useUserStore.getState().user?.telegram_id;
+    const key = JSON.stringify([owner, query, mixId, limit, novelty, diversity]);
+    const cached = mixRequests.get(key);
+    const visibleTracks = ({ rows, prepared }: { rows: Track[]; prepared?: string }) => {
+      const visible = rows.filter(track => !excludedFromMix(track));
+      if (visible.length && visible[0].id !== prepared) prepareFallback?.(visible.slice(0, 1));
+      return visible;
+    };
+    if (!forceRefresh && cached && cached.expires > Date.now()) return visibleTracks(await cached.tracks);
+    const tracks = apiClient.get<Track[]>('/recommendations/mix/tracks', {
+      params: { q: query, limit, force_refresh: forceRefresh, novelty, diversity,
+        ...(mixId ? { mix_id: mixId } : {}), ...(prepareFallback ? { prepare_first: true } : {}) },
+    }).then(response => ({ rows: response.data, prepared: response.headers['x-spoty-prepared-track'] }));
+    const entry = { tracks, expires: Date.now() + 90000 };
+    if (owner && owner !== 999999999) {
+      mixRequests.delete(key);
+      mixRequests.set(key, entry);
+      if (mixRequests.size > 12) mixRequests.delete(mixRequests.keys().next().value!);
+    }
+    try {
+      const result = await tracks;
+      if (result.rows.length) entry.expires = Date.now() + 60000;
+      else if (mixRequests.get(key) === entry) mixRequests.delete(key);
+      return visibleTracks(result);
+    } catch (error) {
+      if (mixRequests.get(key) === entry) mixRequests.delete(key);
+      throw error;
+    }
   },
+  invalidateMixTracks: () => mixRequests.clear(),
 
   // Streaming
   getStreamUrl: (
     trackId: string,
     query?: string,
     duration?: number,
-    nextTrack?: { id: string; query?: string; duration?: number }
+    nextTrack?: { id: string; query?: string; duration?: number },
+    early = false
   ): string => {
     const params = new URLSearchParams({ track_id: trackId, recording_version: String(recordingVersion(trackId)) });
     if (query) params.append('q', query);
     if (duration && duration > 0) params.append('duration', String(duration));
+    if (early) params.set('early', 'true');
     if (nextTrack && nextTrack.id && nextTrack.id !== trackId) {
       params.append('next_track_id', nextTrack.id);
       if (nextTrack.query) params.append('next_q', nextTrack.query);
@@ -318,7 +349,7 @@ export const api = {
     const res = await apiClient.get(`/tracks/${trackId}/similar`, {
       params: { artist_name: artistName, title, limit, exclude: exclude.join(',') },
     });
-    return (res.data as Track[]).filter(t => !isHiddenTrack(t)).map(t => ({ ...t, recommended_automatically: true }));
+    return (res.data as Track[]).filter(t => !excludedFromMix(t)).map(t => ({ ...t, recommended_automatically: true }));
   },
 
   // PC & Telegram Account Synchronization

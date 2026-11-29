@@ -14,7 +14,7 @@ export function MoodRadio({ actions }: { actions?: ReactNode }) {
   const { haptic } = useTelegram();
   const [loading, setLoading] = useState<Mood['id']>();
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [note, setNote] = useState('');
   const run = useRef(0);
   useEffect(() => () => { run.current++; }, []);
 
@@ -30,7 +30,7 @@ export function MoodRadio({ actions }: { actions?: ReactNode }) {
     const request = ++run.current;
     setLoading(mood.id);
     setError('');
-    setNotice('');
+    setNote('');
     const audio = document.getElementById('spotify-native-audio') as HTMLAudioElement | null;
     void audio?.play().catch(() => {});
     try {
@@ -41,12 +41,12 @@ export function MoodRadio({ actions }: { actions?: ReactNode }) {
       if (!tracks.length) {
         setError(status === 'empty-library'
           ? 'Подпишись на артистов или отметь любимые треки, чтобы собрать своё радио.'
-          : 'В твоей медиатеке пока мало треков для этого настроения.');
+          : 'Не удалось подобрать доступные записи. Попробуй ещё раз.');
         return;
       }
-      if (status === 'missing-mood') setNotice('У каталога мало данных об этом настроении. Играет музыка от знакомых тебе артистов.');
       const playback: ActiveMixContext = { ...context, ownerId: owner, nextMix: null };
       player.playTrack(tracks[0], tracks, context.id, playback);
+      if (status === 'personal-fill') setNote('В подборке также есть музыка по твоим подпискам и прослушиваниям.');
     } catch {
       if (request === run.current) setError('Не удалось включить радио. Попробуй ещё раз.');
     } finally {
@@ -74,7 +74,7 @@ export function MoodRadio({ actions }: { actions?: ReactNode }) {
         </button>;
       })}
     </div>
-    {notice && <p className="mt-2 text-sm text-zinc-300" role="status">{notice}</p>}
     {error && <p className="mt-2 text-sm text-rose-300" role="alert">{error}</p>}
+    {note && active?.startsWith('mood-radio-') && <p className="mt-2 text-xs text-zinc-400" role="status">{note}</p>}
   </section>;
 }

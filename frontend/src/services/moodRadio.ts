@@ -1,5 +1,5 @@
 import { apiClient } from '../api/client';
-import { artistKey, isHiddenTrack, trackSignature } from '../store/recommendationPreferences';
+import { artistKey, excludedFromMix, trackSignature } from '../store/recommendationPreferences';
 import type { Artist, Track } from '../api/types';
 
 export const MOOD_STATIONS = [
@@ -14,17 +14,32 @@ export const MOOD_STATIONS = [
 export type Mood = typeof MOOD_STATIONS[number];
 type RelatedArtist = Artist & { similarity_score?: number; relation_sources?: string[] };
 
+const titleHints: Record<Mood['id'], RegExp> = {
+  night: /^(ноч[ьиьн]|полноч|рассвет|midnight$|night$|afterhours$)/u,
+  hype: /^(ярост|разнос|разъеб|rage$|drill$|hype$|aggress)/u,
+  sad: /^(груст|одинок|одиночеств|плач|плак|слез|тоск|печал|sad$|lonely$|heartbreak)/u,
+  party: /^(танц|тусов|дискотек|вечерин|клубн|party$|dance$|club$|rave$)/u,
+  focus: /^(инструментал|эмбиент|instrumental$|ambient$|lofi$|interlude$|piano$)/u,
+  romance: /^(любов|люблю$|влюб|поцелу|обним|нежност|love$|kiss$|lover$)/u,
+};
+
 const genre = (name: string) => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const names = (track: Track) =>
   [track.artist_name, ...(track.artists || []).map(artist => artist.name)].map(artistKey).filter(Boolean);
 const catalogId = (id?: string) => Boolean(id && /^\d+$/.test(id));
-const labels = (track: Track) => Array.isArray(track.genres) ? track.genres.map(genre) : [];
+const labels = (track: Track) => [
+  ...(Array.isArray(track.genres) ? track.genres : []),
+  ...(Array.isArray(track.classified_genres) ? track.classified_genres : []),
+  ...(Array.isArray(track.moods) ? track.moods : []),
+].map(genre);
+const alternateRecording = (track: Track) => track.id === '3631619192'
+  || /(?:\b(?:clean (?:edit|version)|radio (?:edit|version)|censored)\b|[(\[]clean[)\]]|цензур|без мата|радиоверсия)/iu.test(track.title);
 
 function musicPool(tracks: Track[]) {
   const seen = new Set<string>();
   return tracks.filter(track => {
     const key = trackSignature(track);
-    if (!track.id || !track.title || !track.artist_name || isHiddenTrack(track) || seen.has(key)) return false;
+    if (!track.id || !track.title || !track.artist_name || alternateRecording(track) || excludedFromMix(track) || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
@@ -73,8 +88,9 @@ export function rankMoodTracks(mood: Mood, candidates: Track[], moodMatches: Tra
     const trackNames = names(track);
     const own = exact.has(key) || ownIds.has(track.artist_id || '') || trackNames.some(name => ownNames.has(name));
     const similar = relatedIds.has(track.artist_id || '') || trackNames.some(name => relatedNames.has(name));
-    const tagged = labels(track).some(tag => tags.has(tag));
-    if ((!own && !similar) || (!matched.has(key) && !tagged)) return [];
+    const tagged = labels(track).some(tag => tags.has(tag)) || Boolean(track.moods?.includes(mood.id));
+    const titleMatch = artistKey(track.title).split(' ').some(word => titleHints[mood.id].test(word));
+    if ((!own && !similar) || (!matched.has(key) && !tagged && !titleMatch)) return [];
     return [{ track, score: (own ? 18 : 0) + (tagged ? 8 : 0) + (liked.has(key) ? 7 : 0)
       - (heardRecently.has(key) ? 4 : 0) - index * 0.04 }];
   }).sort((a, b) => b.score - a.score).map(row => row.track);
@@ -88,10 +104,11 @@ export async function loadMoodTracks(mood: Mood, followed: Artist[], favorites: 
   };
   const queries = Promise.all([mood.query, mood.extra].map(q =>
     read<{ tracks: Track[] }>('/search', { q, type: 'track', limit: 25 })));
-  const history = signedIn ? await read<Track[]>('/me/history') || [] : [];
+  const history = signedIn ? await read<Track[]>('/me/history/taste') || [] : [];
   const seeds = pickSeeds(followed, favorites, history);
-  const [search, ownTracks, relatedRows] = await Promise.all([
+  const [search, libraryMood, ownTracks, relatedRows] = await Promise.all([
     queries,
+    read<Track[]>(`/recommendations/mood/${mood.id}`, { limit: 40 }),
     Promise.all(seeds.map(artist => read<Track[]>(`/artists/${artist.id}/top-tracks`))),
     Promise.all(seeds.slice(0, 2).map(artist => read<RelatedArtist[]>(`/artists/${artist.id}/related`))),
   ]);
@@ -101,14 +118,24 @@ export async function loadMoodTracks(mood: Mood, followed: Artist[], favorites: 
       .slice(0, 2).map(artist => [artist.id, artist] as const),
   )).values()].slice(0, 4);
   const nearbyTracks = await Promise.all(related.map(artist => read<Track[]>(`/artists/${artist.id}/top-tracks`)));
-  const moodMatches = search.flatMap(result => result?.tracks || []);
-  const candidates = [...favorites.slice(0, 120), ...history.slice(0, 100), ...ownTracks.flatMap(rows => rows || []),
+  const moodMatches = [...(libraryMood || []), ...search.flatMap(result => result?.tracks || [])];
+  const candidates = [...(libraryMood || []), ...favorites.slice(0, 120), ...history.slice(0, 100), ...ownTracks.flatMap(rows => rows || []),
     ...nearbyTracks.flatMap(rows => rows || [])];
   if (!followed.length && !favorites.length && !history.length) {
     return { tracks: [], status: 'empty-library' as const };
   }
   const tracks = rankMoodTracks(mood, candidates, moodMatches, followed, favorites, history, related);
-  if (tracks.length) return { tracks, status: 'matched' as const };
-  const familiar = diversify(musicPool([...favorites.slice(0, 60), ...history.slice(10, 70), ...history.slice(0, 10), ...ownTracks.flatMap(rows => rows || [])]), 14);
-  return { tracks: familiar, status: 'missing-mood' as const };
+  if (tracks.length >= 8) return { tracks, status: 'matched' as const };
+  // Sparse catalogue metadata: fill from this listener's pool only. Rotate the
+  // order per station and day, keeping tracks with actual mood evidence first.
+  const known = new Set(tracks.map(trackSignature));
+  const seed = mood.id + new Date().toISOString().slice(0, 10);
+  const filler = musicPool(candidates).filter(track => !known.has(trackSignature(track)))
+    .map(track => {
+      let hash = 2166136261;
+      for (const c of track.id + seed) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
+      return { track, order: hash >>> 0 };
+    }).sort((a,b) => a.order - b.order).map(row => row.track);
+  const tail = diversify(filler, 12 - tracks.length);
+  return { tracks: [...tracks, ...tail], status: tail.length ? 'personal-fill' as const : 'matched' as const };
 }

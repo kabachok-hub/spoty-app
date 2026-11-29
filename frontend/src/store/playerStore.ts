@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { planContinuation } from '../services/autoplay';
 import { Track } from '../api/types';
 import { api } from '../api/client';
-import { isHiddenTrack, isAutomaticMix } from './recommendationPreferences';
+import { excludedFromMix, isHiddenTrack, isAutomaticMix } from './recommendationPreferences';
 
 // Shared by the prefetch hook and the exhausted-queue recovery path.
 let queueGeneration = 0;
@@ -20,7 +20,7 @@ export function ensureAutoplay(): Promise<void> {
       const state = usePlayerStore.getState();
       if (generation !== queueGeneration || state.repeatMode !== 'off') return;
       const ids = new Set(state.queue.map(t => t.id));
-      const fresh = result.filter(t => !ids.has(t.id) && !isHiddenTrack(t) && ids.add(t.id));
+      const fresh = result.filter(t => !ids.has(t.id) && !excludedFromMix(t) && ids.add(t.id));
       if (fresh.length) {
         const trim = Math.max(0, state.queueIndex - 200);
         usePlayerStore.setState({ queue: [...state.queue.slice(trim), ...fresh], queueIndex: state.queueIndex - trim });
@@ -245,8 +245,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({playbackIntent:state.playbackIntent+1,recoveryPosition:null,playbackNotice:null});
     queueGeneration++;
     if (isAutomaticMix(mixContext)) {
-      if (isHiddenTrack(track)) return;
-      newQueue = newQueue?.filter(t => !isHiddenTrack(t));
+      if (excludedFromMix(track)) return;
+      newQueue = newQueue?.filter(t => !excludedFromMix(t));
     }
     let queue = state.queue;
     let queueIndex = state.queueIndex;
@@ -457,8 +457,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({playbackIntent:get().playbackIntent+1,recoveryPosition:null,playbackNotice:null});
     queueGeneration++;
     if (isAutomaticMix(mixContext)) {
-      const preceding = queue.slice(0, startIndex).filter(t => !isHiddenTrack(t)).length;
-      queue = queue.filter(t => !isHiddenTrack(t));
+      const preceding = queue.slice(0, startIndex).filter(t => !excludedFromMix(t)).length;
+      queue = queue.filter(t => !excludedFromMix(t));
       startIndex = Math.max(0, Math.min(preceding, queue.length - 1));
     }
     if (queue[startIndex]?.queued_next) {
@@ -492,14 +492,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   addToQueue: (track: Track) => {
-    if (track.recommended_automatically && isHiddenTrack(track)) return;
+    if (track.recommended_automatically && excludedFromMix(track)) return;
     const { queue } = get();
     set({ queue: [...queue, track] });
     savePlayerState(get());
   },
 
   playNext: (track: Track) => {
-    if (track.recommended_automatically && isHiddenTrack(track)) return;
+    if (track.recommended_automatically && excludedFromMix(track)) return;
     const state = get();
     if (!state.currentTrack) {
       get().playTrack(track, [track]);
@@ -520,7 +520,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   pruneDislikedRecommendations: () => {
     const state = get();
     const automatic = isAutomaticMix(state.activeMix);
-    const queue = state.queue.filter(t => !(automatic || t.recommended_automatically) || !isHiddenTrack(t));
+    const queue = state.queue.filter((t, index) => !(automatic || t.recommended_automatically) || t.queued_next ||
+      (index === state.queueIndex ? !isHiddenTrack(t) : !excludedFromMix(t)));
     if (queue.length === state.queue.length) return;
     const currentIndex = queue.findIndex(t => t.id === state.currentTrack?.id);
     if (currentIndex >= 0) {

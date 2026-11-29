@@ -15,7 +15,7 @@ reset();hear(5);f.configureListeningFeedback(null);f.finishListening('manual');a
 reset();sample(0);sample(90,true,90);f.finishListening('ended');assert.equal(events[0].outcome,'completed','Sparse background progress can count real media advancement');
 console.log('Listening feedback passed: completion, voluntary skip, neutral taps/pause/stall/error/seek, unique coverage, resume, sparse background progress, dedup and account reset.');
 function create(factory){let state;const get=()=>state,set=p=>{state={...state,...(typeof p==='function'?p(state):p)};};state=factory(set,get);const hook=f=>f(state);hook.getState=get;hook.setState=set;return hook;}
-const modules={'zustand':{create},'../hooks/listeningFeedback':f,'../services/autoplay':{planContinuation:async()=>[]},'../api/client':{api:{}},'./recommendationPreferences':{isHiddenTrack:()=>false,isAutomaticMix:()=>false}};
+const modules={'zustand':{create},'../hooks/listeningFeedback':f,'../services/autoplay':{planContinuation:async()=>[]},'../api/client':{api:{}},'./recommendationPreferences':{excludedFromMix:()=>false,isHiddenTrack:()=>false,isAutomaticMix:()=>false}};
 const storeCtx={exports:{},require:n=>modules[n],console,Date,Map,Set,localStorage:{getItem:()=>null,setItem(){}},window:{innerWidth:400,addEventListener(){}},document:{visibilityState:'visible'},setTimeout:()=>0};
 vm.createContext(storeCtx);vm.runInContext(ts.transpileModule(fs.readFileSync('src/store/playerStore.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,storeCtx);
 const store=storeCtx.exports.usePlayerStore;

@@ -1,6 +1,6 @@
 import { useSettingsStore } from '../store/settingsStore';
 import React, { useState } from 'react';
-import { Plus, Heart, Music } from 'lucide-react';
+import { Plus, Heart, Music, Search } from 'lucide-react';
 import { useUserStore } from '../store/userStore';
 import { SyncModal } from '../components/auth/SyncModal';
 import { Modal } from '../components/ui/Modal';
@@ -9,6 +9,7 @@ import { ArtistCard } from '../components/cards/ArtistCard';
 import { TrackRow } from '../components/cards/TrackRow';
 import { DislikeButton } from '../components/player/DislikeButton';
 import { OfflinePanel } from '../components/player/OfflinePanel';
+import { artistKey } from '../store/recommendationPreferences';
 
 interface LibraryPageProps {
   onSelectPlaylist: (playlistId: string) => void;
@@ -29,12 +30,19 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
   const playlists = useUserStore((state) => state.playlists);
   const favorites = useUserStore((state) => state.favorites);
   const dislikes = useUserStore(s => s.dislikes);
+  const mutedArtists = useUserStore(s => s.mutedArtists);
+  const toggleMixArtist = useUserStore(s => s.toggleMixArtist);
   const followedArtists = useUserStore((state) => state.followedArtists);
   const createPlaylist = useUserStore((state) => state.createPlaylist);
   const { haptic } = useTelegram();
   const t = useSettingsStore(state => state.t);
 
   const [activeTab, setActiveTab] = useState<LibraryTab>('playlists');
+  const [query, setQuery] = useState('');
+  const keyword = artistKey(query);
+  const visibleArtists = followedArtists.filter(artist => artistKey(artist.name).includes(keyword));
+  const visiblePlaylists = playlists.filter(pl => artistKey(pl.title).includes(keyword));
+  const matchingTracks = keyword ? favorites.filter(track => artistKey(track.title + ' ' + track.artist_name).includes(keyword)) : [];
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -79,6 +87,21 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
         </button>
       </div>
 
+      <label className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-3 focus-within:bg-white/[0.16]">
+        <Search size={18} aria-hidden="true" />
+        <input type="search" aria-label="Поиск в медиатеке" placeholder="Трек, исполнитель или плейлист"
+          value={query} onChange={e => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+      </label>
+      {keyword ? <div className="space-y-5">
+        {!!matchingTracks.length && <section><h2 className="mb-2 font-bold">Любимые треки</h2>{matchingTracks.map(track =>
+          <TrackRow key={track.id} track={track} queueContext={matchingTracks} showIndex={false} />)}</section>}
+        {!!visibleArtists.length && <section><h2 className="mb-2 font-bold">{t('artists')}</h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{visibleArtists.map(artist =>
+            <ArtistCard key={artist.id} artist={artist} onClick={onSelectArtist} />)}</div></section>}
+        {!!visiblePlaylists.length && <section><h2 className="mb-2 font-bold">{t('playlists')}</h2>{visiblePlaylists.map(pl =>
+          <button key={pl.id} className="block w-full p-3 text-left rounded-lg hover:bg-white/10" onClick={() => onSelectPlaylist(pl.id)}>{pl.title}</button>)}</section>}
+        {!matchingTracks.length && !visibleArtists.length && !visiblePlaylists.length && <p role="status" className="text-zinc-400">В медиатеке ничего не найдено.</p>}
+      </div> : <>
       <OfflinePanel />
       {/* Mini Stats */}
       <div className="hidden sm:grid grid-cols-3 gap-2">
@@ -125,11 +148,14 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
       <button onClick={() => setActiveTab(activeTab === 'hidden' ? 'playlists' : 'hidden')}
         className={`min-h-11 px-4 rounded-full text-sm transition ${activeTab === 'hidden' ? 'bg-white text-black' : 'bg-white/5 text-zinc-300 hover:bg-white/10'}`}>
-        Скрытые ({dislikes.length})
+        Скрытые ({dislikes.length + mutedArtists.length})
       </button>
 
       {activeTab === 'hidden' && <section className="space-y-3">
         <h2 className="text-lg font-bold">Не предлагать в рекомендациях</h2>
+        {mutedArtists.map(artist => <div key={artist.id || artist.name} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3">
+          <span>{artist.name}</span><button className="min-h-11 text-sm text-emerald-300" onClick={() => toggleMixArtist(artist)}>Вернуть в миксы</button>
+        </div>)}
         <p className="text-sm text-zinc-400">Эти записи не попадают в ваши миксы и радио. Их можно слушать вручную или вернуть в рекомендации.</p>
         {dislikes.length === 0 ? <p className="text-zinc-500 py-8 text-center">Скрытых треков пока нет</p> : dislikes.map(track =>
           <div key={track.id} className="rounded-xl bg-white/5 p-2">
@@ -210,9 +236,11 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
               <p className="font-semibold text-sm">Здесь появятся ваши исполнители</p>
               <p className="text-xs mt-1">Найдите исполнителя в поиске и нажмите «Подписаться»</p>
             </div>
+          ) : visibleArtists.length === 0 ? (
+            <p className="py-8 text-center text-sm text-zinc-400">Исполнители не найдены.</p>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
-              {followedArtists.map((artist) => (
+              {visibleArtists.map((artist) => (
                 <ArtistCard
                   key={artist.id}
                   artist={artist}
@@ -224,6 +252,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
         </div>
       )}
 
+      </>}
       <SyncModal isOpen={syncOpen} onClose={() => setSyncOpen(false)} />
       {/* Create Playlist Modal */}
       <Modal

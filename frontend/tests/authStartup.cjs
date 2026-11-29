@@ -3,8 +3,8 @@ function create(factory){let state;const get=()=>state,set=p=>state={...state,..
  state=factory(set,get);const hook=s=>s(state);hook.getState=get;hook.setState=set;return hook;}
 function setup(mini=false){
  const stored=new Map(),api={pingPresence(){},getMyFavoriteIds:async()=>[],getMyFavorites:async()=>[],getMyPlaylists:async()=>[],getMyFollowing:async()=>[],getMyDislikes:async()=>[]};
- const context={exports:{},require:n=>({'../platform/authStorage':{writeAuthToken:async token=>stored.set('spotify_auth_token',token),clearAuthToken:async()=>stored.delete('spotify_auth_token')},'zustand':{create},'../api/client':{api},'./playerStore':{usePlayerStore:{getState:()=>({pruneDislikedRecommendations(){}})}},
- './recommendationPreferences':{syncHiddenTracks(){},trackSignature:t=>t.id,isHiddenTrack:()=>false}}[n]),console:{error(){}},Set,Map,URLSearchParams,
+ const context={exports:{},require:n=>({'../platform/authStorage':{writeAuthToken:async token=>stored.set('spotify_auth_token',token),clearAuthToken:async()=>stored.delete('spotify_auth_token')},'zustand':{create},'../api/client':{api},'./startupSnapshot':{readStartupSnapshot:()=>undefined,saveStartupSnapshot(){}},'./playerStore':{usePlayerStore:{getState:()=>({pruneDislikedRecommendations(){}})}},
+ './recommendationPreferences':{loadMutedArtists:()=>[],syncHiddenTracks(){},trackSignature:t=>t.id,isHiddenTrack:()=>false}}[n]),console:{error(){}},Set,Map,URLSearchParams,
  localStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)},
  window:{Telegram:mini?{WebApp:{initData:'test-init-data'}}:undefined,location:{search:'',pathname:'/',hash:''},history:{replaceState(){}}}};
  vm.createContext(context);vm.runInContext(ts.transpileModule(fs.readFileSync('src/store/userStore.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);

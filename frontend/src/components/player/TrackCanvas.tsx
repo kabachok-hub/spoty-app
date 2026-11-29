@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { showArtworkFallback } from '../../hooks/useTrackArtwork';
 import { useUserStore } from '../../store/userStore';
 import { useCanvasStore, readCanvas } from '../../store/trackCanvas';
 import { useDecorativeHidden, useVisualMode } from '../../platform/visualPerformance';
@@ -17,6 +18,7 @@ export function useTrackCanvas(trackId: string | undefined, active: boolean) {
     let cancelled = false, url: string | undefined, timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     let ready = false, loading = false;
+    let attempts = 0, retryAfter = 0;
     const show = (blob: Blob) => {
       if (cancelled) return;
       url = URL.createObjectURL(blob); setSource({ owner, trackId, url });
@@ -24,11 +26,20 @@ export function useTrackCanvas(trackId: string | undefined, active: boolean) {
     const maybeLoad = () => {
       const state = usePlayerStore.getState();
       if (!state.isPlaying || state.currentTime <= 0) { clearTimeout(timer); timer = undefined; return; }
-      if (!ready || cancelled || url || loading || timer || hidden || mode === 'economy') return;
+      if (!ready || cancelled || url || loading || timer || attempts >= 2 || hidden || mode === 'economy') return;
       timer = setTimeout(() => {
-        timer = undefined; loading = true;
-        void remoteCanvas(owner, trackId, controller.signal).then(blob => { if (blob) show(blob); });
-      }, 1500);
+        timer = undefined; loading = true; attempts++;
+        void remoteCanvas(owner, trackId, controller.signal).then(blob => {
+          if (cancelled) return;
+          loading = false;
+          if (blob) show(blob);
+          else {
+            // Both client and server retain misses for one minute.
+            retryAfter = Date.now() + 61000;
+            maybeLoad();
+          }
+        });
+      }, Math.max(1500, retryAfter - Date.now()));
     };
     const unsubscribe = usePlayerStore.subscribe(maybeLoad);
     void (async () => {
@@ -42,7 +53,7 @@ export function useTrackCanvas(trackId: string | undefined, active: boolean) {
   return enabled && active && !settingsOpen && source && source.owner === owner && source.trackId === trackId ? source.url : undefined;
 }
 
-export function TrackCanvas({ src, cover, title, playing, fullscreen = false, expanded = false, compact = false, backdrop = false, children }: { src: string; cover: string; title: string; playing: boolean; fullscreen?: boolean; expanded?: boolean; compact?: boolean; backdrop?: boolean; children?: React.ReactNode }) {
+export function TrackCanvas({ src, cover, title, playing, fullscreen = false, expanded = false, compact = false, children }: { src: string; cover: string; title: string; playing: boolean; fullscreen?: boolean; expanded?: boolean; compact?: boolean; children?: React.ReactNode }) {
   const video = useRef<HTMLVideoElement>(null), root = useRef<HTMLDivElement>(null);
   const hidden = useDecorativeHidden(), mode = useVisualMode();
   const [visible, setVisible] = useState(true), [failed, setFailed] = useState(false);
@@ -63,17 +74,15 @@ export function TrackCanvas({ src, cover, title, playing, fullscreen = false, ex
     }); else element.pause();
     return () => { cancelled = true; element.pause(); };
   }, [src, playing, animate]);
-  const sidebar = !fullscreen && !backdrop;
-  return <div ref={root} data-testid="track-canvas" className={`isolate overflow-hidden ${backdrop ? 'bg-[#141414] absolute inset-0 pointer-events-none' : compact ? 'spoty-mobile-lyrics-canvas relative rounded-xl' : expanded ? 'spoty-fullscreen-canvas relative mx-auto rounded-2xl bg-[#141414] shadow-xl' : fullscreen ? 'bg-[#141414] relative aspect-[9/16] mx-auto rounded-2xl shadow-xl w-[min(230px,22vh)] max-h-[39vh]' : 'relative w-full h-[clamp(300px,66dvh,605px)]'}`}>
-    <div className={`absolute inset-0 ${sidebar ? 'spoty-sidebar-canvas-media' : ''}`}>
-      <img src={cover || '/placeholder.png'} alt={title} className="absolute inset-0 w-full h-full object-cover" />
+  return <div ref={root} data-testid="track-canvas" className={`relative isolate overflow-hidden ${expanded ? 'spoty-fullscreen-canvas' : ''} ${compact ? 'spoty-mobile-lyrics-canvas rounded-xl' : fullscreen ? 'bg-[#141414] aspect-[9/16] mx-auto rounded-2xl shadow-xl w-[min(230px,22vh)] max-h-[39vh]' : 'w-full h-[clamp(300px,66dvh,605px)]'}`}>
+    <div className={`absolute inset-0 ${fullscreen ? '' : 'spoty-sidebar-canvas-media'}`}>
+      <img src={cover || '/placeholder.png'} onError={showArtworkFallback} alt={title} className="absolute inset-0 w-full h-full object-cover" />
       {animate && <video key={src} ref={video} src={src} muted loop playsInline preload="metadata" poster={cover} onLoadedMetadata={e => {
         const v = e.currentTarget;
         if (!Number.isFinite(v.duration) || v.duration < 2.8 || v.duration > 8.5 || v.videoWidth > 1920 || v.videoHeight > 1920) setFailed(true);
       }} onError={() => setFailed(true)} disablePictureInPicture className="absolute inset-0 w-full h-full object-cover" aria-label={`Canvas: ${title}`} />}
-      {sidebar && animate && <div aria-hidden="true" className="spoty-sidebar-canvas-blur" />}
+      {!fullscreen && animate && <div aria-hidden="true" className="spoty-sidebar-canvas-blur" />}
     </div>
-    {backdrop && <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.65)_0%,rgba(0,0,0,.12)_24%,rgba(0,0,0,.14)_40%,rgba(0,0,0,.82)_69%,rgba(0,0,0,.96)_100%)]" />}
     {children}
   </div>;
 }

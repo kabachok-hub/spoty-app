@@ -7,7 +7,7 @@ const api={getMixTracks:async(q,l,f,id)=>{calls.push({q,id});return [t('old'),t(
 const {planContinuation}=load('src/services/autoplay.ts',{'../api/client':{api,apiClient:{get:async()=>({data:{daily_mixes:[A,B,C],best_mixes:[]}})}}});
 function create(factory){let state;const get=()=>state,set=p=>{state={...state,...(typeof p==='function'?p(state):p)};};state=factory(set,get);const hook=f=>f(state);hook.getState=get;hook.setState=set;return hook;}
 let resolve;
-const storeModule=load('src/store/playerStore.ts',{'zustand':{create},'../hooks/listeningFeedback':{finishListening(){},interruptListening(){}},'../services/autoplay':{planContinuation:()=>new Promise(r=>resolve=r)},'../api/client':{api},'./recommendationPreferences':{isHiddenTrack:()=>false,isAutomaticMix:()=>false}});
+const storeModule=load('src/store/playerStore.ts',{'zustand':{create},'../hooks/listeningFeedback':{finishListening(){},interruptListening(){}},'../services/autoplay':{planContinuation:()=>new Promise(r=>resolve=r)},'../api/client':{api},'./recommendationPreferences':{excludedFromMix:()=>false,isHiddenTrack:()=>false,isAutomaticMix:()=>false}});
 const {usePlayerStore:store,ensureAutoplay}=storeModule;
 const {tracksForPlayingMix}=storeModule;
 const origin={...A,ownerId:123};const pinned=[{...t('first'),playback_context:origin},{...t('second'),playback_context:origin},{...t('tail'),playback_context:B}];

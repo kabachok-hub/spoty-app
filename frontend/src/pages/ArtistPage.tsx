@@ -28,6 +28,7 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
   const [albums, setAlbums] = useState<Album[]>([]);
   const [showAllTracks, setShowAllTracks] = useState(false);
   const [playingAlbumId, setPlayingAlbumId] = useState<string | null>(null);
+  const spotifyId = /^sp_([A-Za-z0-9]{22})$/.exec(artistId)?.[1];
 
   const isFollowing = useUserStore((state) => state.isFollowing(artistId));
   const toggleFollowArtist = useUserStore((state) => state.toggleFollowArtist);
@@ -53,8 +54,8 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
       try {
         const [artistRes, tracksRes, albumsRes] = await Promise.all([
           api.getArtist(artistId),
-          api.getArtistTopTracks(artistId),
-          api.getArtistAlbums(artistId),
+          spotifyId ? Promise.resolve([]) : api.getArtistTopTracks(artistId),
+          spotifyId ? Promise.resolve([]) : api.getArtistAlbums(artistId),
         ]);
         setArtist(artistRes);
         setTopTracks(tracksRes || []);
@@ -67,7 +68,7 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
     }
 
     loadArtistData();
-  }, [artistId]);
+  }, [artistId, spotifyId]);
 
   const handlePlayAll = () => {
     if (topTracks.length > 0) {
@@ -192,6 +193,8 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
       {/* Action Buttons Row */}
       <div className="px-5 py-4 flex items-center justify-between">
         <div className="flex items-center gap-4">
+          {spotifyId ? <a className="rounded-full border border-white/20 px-4 py-2 text-sm text-white"
+            href={`https://open.spotify.com/artist/${spotifyId}`} target="_blank" rel="noreferrer">Открыть в Spotify</a> : <>
           <button
             onClick={handlePlayAll}
             className="w-14 h-14 rounded-full bg-[#1DB954] hover:bg-[#1ed760] active:scale-95 text-black flex items-center justify-center shadow-lg transition"
@@ -207,6 +210,7 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
           >
             <Shuffle size={22} />
           </button>
+          </>}
 
           <button
             onClick={handleFollowToggle}
@@ -230,7 +234,7 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
       </div>
 
       {/* Popular Tracks Section */}
-      <div className="px-5 mt-2">
+      {topTracks.length > 0 && <div className="px-5 mt-2">
         <h2 className="text-lg font-bold text-white mb-3">{t('popular')}</h2>
         <div className="space-y-1">
           {displayedTracks.map((track, idx) => (
@@ -254,7 +258,7 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
             {showAllTracks ? t('show_less') : t('show_all')}
           </button>
         )}
-      </div>
+      </div>}
 
       {/* Latest Release Card (Spotify Style) */}
       {albums.length > 0 && albums[0] && (
