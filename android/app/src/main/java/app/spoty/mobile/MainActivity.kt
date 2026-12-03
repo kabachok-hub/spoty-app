@@ -76,9 +76,10 @@ class MainActivity : ComponentActivity() {
         web.webViewClient = object : WebViewClientCompat() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (request.url.host == "appassets.androidplatform.net" &&
-                    (request.url.path?.startsWith("/uploads/") == true || request.url.path?.startsWith("/videos/") == true)) {
+                    (request.url.path?.startsWith("/uploads/") == true || request.url.path?.startsWith("/videos/") == true || request.url.path == "/api/v1/artists/cover")) {
                     return try {
-                        val remote = URL(BuildConfig.SERVER_ORIGIN + request.url.encodedPath).openConnection() as HttpURLConnection
+                        val query = request.url.encodedQuery?.let { "?$it" } ?: ""
+                        val remote = URL(BuildConfig.SERVER_ORIGIN + request.url.encodedPath + query).openConnection() as HttpURLConnection
                         remote.connectTimeout = 10000; remote.readTimeout = 15000; remote.instanceFollowRedirects = false
                         request.requestHeaders.entries.firstOrNull { it.key.equals("Range", true) }?.value?.let { remote.setRequestProperty("Range", it) }
                         val status = remote.responseCode
