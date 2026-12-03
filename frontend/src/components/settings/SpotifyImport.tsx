@@ -5,6 +5,7 @@ import { importSpotifyLibrary, parseSpotifyLibrary, type SpotifyImportFailure, t
 import { useUserStore } from '../../store/userStore';
 import { isNativeClient, nativeCall } from '../../platform/nativeBridge';
 import { readSpotifyExport, SpotifyExportError } from '../../services/spotifyExportFiles';
+import { SoundCloudPlayer } from './SoundCloudPlayer';
 
 const storageKey = (owner: number) => `spoty:spotify-import-pending:${owner}`;
 const typeLabel = { artist: 'Исполнитель', track: 'Трек', album: 'Альбом', playlist: 'Плейлист' };
@@ -202,5 +203,6 @@ export function SpotifyImport() {
         </li>)}
       </ul>
     </details>}
+    <SoundCloudPlayer />
   </section>;
 }

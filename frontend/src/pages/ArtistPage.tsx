@@ -54,8 +54,8 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
       try {
         const [artistRes, tracksRes, albumsRes] = await Promise.all([
           api.getArtist(artistId),
-          spotifyId ? Promise.resolve([]) : api.getArtistTopTracks(artistId),
-          spotifyId ? Promise.resolve([]) : api.getArtistAlbums(artistId),
+          api.getArtistTopTracks(artistId),
+          api.getArtistAlbums(artistId),
         ]);
         setArtist(artistRes);
         setTopTracks(tracksRes || []);

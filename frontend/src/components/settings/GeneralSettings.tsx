@@ -11,6 +11,7 @@ import { SpotifyImport } from './SpotifyImport';
 
 export function GeneralSettings() {
   const user = useUserStore(s => s.user), language = useSettingsStore(s => s.language);
+  const soundcloudSearch = useSettingsStore(s => s.soundcloudSearch);
   const release = useAppUpdates(s => s.release), status = useAppUpdates(s => s.status), check = useAppUpdates(s => s.check);
   const close = () => useSettingsStore.getState().setSettingsOpen(false);
   return <div className="spoty-settings-general space-y-6">
@@ -20,6 +21,18 @@ export function GeneralSettings() {
       <button className="spoty-setting-row" onClick={() => { close(); useNavigationStore.getState().openStats(); }}><BarChart3 size={18}/><span>Статистика прослушиваний</span><span>→</span></button></>}
     </section>
     <SpotifyImport key={user?.telegram_id} />
+    <section className="spoty-setting-section">
+      <h3>Поиск</h3>
+      <label className="spoty-setting-row">
+        <span>Поиск в SoundCloud (запасные треки)</span>
+        <input
+          type="checkbox"
+          aria-label="Поиск в SoundCloud"
+          checked={soundcloudSearch}
+          onChange={e => useSettingsStore.getState().setSoundcloudSearch(e.target.checked)}
+        />
+      </label>
+    </section>
     <section className="spoty-setting-section"><h3>Язык</h3><label className="spoty-setting-row"><span>Язык интерфейса</span><select aria-label="Язык интерфейса" value={language} onChange={e => useSettingsStore.getState().setLanguage(e.target.value as 'ru' | 'en')}><option value="ru">Русский</option><option value="en">English</option></select></label></section>
     {isNativeClient() && <section className="spoty-setting-section"><h3>Обновления</h3><div className="spoty-setting-row"><span>Spoty <small>Установлена версия {APP_VERSION}</small></span><button disabled={status === 'checking'} onClick={() => void check(true)} className="spoty-setting-action"><RefreshCw size={16} className={status === 'checking' ? 'animate-spin' : ''}/>Проверить</button></div>
       <p role="status">{release ? `Доступна версия ${release.version}` : status === 'checking' ? 'Проверяем обновления…' : status === 'error' ? 'Не удалось связаться с GitHub. Попробуйте позже.' : status === 'ready' ? 'Установлена актуальная версия.' : 'Приложение сообщит, когда появится новая версия.'}</p>

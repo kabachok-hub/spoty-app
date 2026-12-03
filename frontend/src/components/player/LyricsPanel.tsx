@@ -43,15 +43,21 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   // Retry after the exact audio has started: a cold download may not exist at first lyric request.
   const recordingReady=currentTrackId===trackId && currentTime>0;
 
+  const loadedTrackRef = useRef<string | null>(null);
+
   useEffect(() => {
     let cancelled=false;
-    setLoading(true);setSyncedRaw(null);setPlainRaw(null);setIsSynced(false);setError(false);
-    manualScrollUntil.current=0;
+    const sameTrack = loadedTrackRef.current === trackId;
+    if (!sameTrack) {
+      setLoading(true);setSyncedRaw(null);setPlainRaw(null);setIsSynced(false);setError(false);
+      manualScrollUntil.current=0;
+      loadedTrackRef.current = trackId;
+    }
     api.getLyrics(trackId,artist,title,requestDuration).then(data=>{
       if(cancelled)return;
       if(data.has_lyrics){setSyncedRaw(data.synced_lyrics);setPlainRaw(data.lyrics);setIsSynced(Boolean(data.is_synced && data.synced_lyrics));}
       setLoading(false);
-    }).catch(()=>{if(!cancelled){setError(true);setLoading(false);}});
+    }).catch(()=>{if(!cancelled && !sameTrack){setError(true);setLoading(false);}});
     return()=>{cancelled=true;};
   },[trackId,artist,title,requestDuration,recordingReady]);
 
@@ -71,34 +77,32 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   const timedLines=useMemo(()=>parsedLines.map(line=>({...line,time:line.time-lrcOffset})),[parsedLines,lrcOffset]);
   const activeIndex=isSynced ? activeLyricIndex(timedLines,currentTime) : -1;
 
-  // Auto-scroll active line into view smoothly
+  // Auto-scroll active line into upper third so each new line rises cleanly into view
   useEffect(() => {
-    if (Date.now()<manualScrollUntil.current) return;
-    if (activeIndex >= 0 && lineRefs.current[activeIndex] && containerRef.current) {
-      const lineEl = lineRefs.current[activeIndex];
-      const container = containerRef.current;
-      if (!lineEl) return;
-      // getBoundingClientRect gives position relative to viewport
-      // We compare the line's position against the container's position
-      const lineRect = lineEl.getBoundingClientRect();
-      const containerRect = container.getBoundingClientRect();
-      // Current position of the line relative to container top
-      const lineRelativeTop = lineRect.top - containerRect.top;
-      if (minimal && lineRelativeTop >= container.clientHeight * 0.18
-          && lineRect.bottom <= containerRect.top + container.clientHeight * 0.68) return;
-      // We want to place the active line at ~30% from the container top
-      const targetOffset = container.clientHeight * 0.30;
-      // Adjust scroll by the difference
-      const scrollAdjust = lineRelativeTop - targetOffset;
-      container.scrollTo({
-        top: container.scrollTop + scrollAdjust,
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      });
-    }
-  }, [activeIndex, minimal]);
+    if (Date.now() < manualScrollUntil.current) return;
+    if (activeIndex < 0 || !isSynced) return;
+    const lineEl = lineRefs.current[activeIndex];
+    const container = containerRef.current;
+    if (!lineEl || !container || container.clientHeight <= 0) return;
+
+    const lineRect = lineEl.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    const lineRelativeTop = lineRect.top - containerRect.top;
+    const targetOffset = container.clientHeight * (minimal ? 0.28 : 0.25);
+    const scrollAdjust = lineRelativeTop - targetOffset;
+    if (Math.abs(scrollAdjust) < 6) return;
+
+    const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+    const nextTop = Math.max(0, Math.min(maxScroll, container.scrollTop + scrollAdjust));
+    container.scrollTo({
+      top: nextTop,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }, [activeIndex, minimal, isSynced, parsedLines.length]);
 
   const handleLineClick = (index:number) => {
     haptic.selection();
+    manualScrollUntil.current = 0;
     seek(Math.max(0,timedLines[index].time));
   };
 
@@ -148,8 +152,8 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
       {isSynced && parsedLines.length > 0 ? (
         <div
           ref={containerRef}
-          onWheel={()=>{manualScrollUntil.current=Date.now()+6000;}}
-          onTouchMove={()=>{manualScrollUntil.current=Date.now()+6000;}}
+          onWheel={()=>{manualScrollUntil.current=Date.now()+3500;}}
+          onTouchMove={()=>{manualScrollUntil.current=Date.now()+3500;}}
           style={minimal ? undefined : {
             maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.6) 0%, black 10%, black 90%, rgba(0,0,0,0.6) 100%)',
             WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.6) 0%, black 10%, black 90%, rgba(0,0,0,0.6) 100%)',
@@ -204,6 +208,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                 </p>
               );
             })}
+            <div aria-hidden="true" className="shrink-0 h-[55vh] max-h-64" />
           </div>
         </div>
       ) : (

@@ -74,15 +74,26 @@ export const TasteSetup: React.FC = () => {
     (async () => {
       setInitialLoading(true);
       try {
-        const saved = useUserStore.getState().followedArtists.slice(0,6);
-        const initial = saved.length ? saved : (await api.getCharts()).artists;
-        let candidates = initial;
-        if (saved.length) {
-          const seeds = saved.slice(0, 3);
-          const batches = await Promise.allSettled(seeds.map(seed => apiClient.get<Artist[]>(`/artists/${encodeURIComponent(seed.id)}/related`)));
-          for (let i = 0; i < seeds.length; i++) {
-            const batch = batches[i];
-            if (batch.status === 'fulfilled') candidates = expandArtistFrontier(candidates, seeds[i], batch.value.data, initial);
+        const saved = useUserStore.getState().followedArtists.slice(0, 6);
+        let candidates: Artist[] = [];
+        try {
+          const discoverRes = await apiClient.get<Artist[]>('/artists/discover-seeds', { params: { limit: 54 } });
+          if (Array.isArray(discoverRes.data) && discoverRes.data.length > 0) {
+            candidates = discoverRes.data;
+          }
+        } catch {
+          // Fallback to saved/charts below
+        }
+        if (!candidates.length) {
+          const initial = saved.length ? saved : (await api.getCharts()).artists;
+          candidates = initial;
+          if (saved.length) {
+            const seeds = saved.slice(0, 3);
+            const batches = await Promise.allSettled(seeds.map(seed => apiClient.get<Artist[]>(`/artists/${encodeURIComponent(seed.id)}/related`, { params: { expand: true } })));
+            for (let i = 0; i < seeds.length; i++) {
+              const batch = batches[i];
+              if (batch.status === 'fulfilled') candidates = expandArtistFrontier(candidates, seeds[i], batch.value.data, initial);
+            }
           }
         }
         if (!cancelled) setPool(v => v.length ? v : candidates);
@@ -118,7 +129,7 @@ export const TasteSetup: React.FC = () => {
     const request = generation.current;
     setExpanding(v => [...v, artist.id]);
     try {
-      const candidates=(await apiClient.get<Artist[]>(`/artists/${encodeURIComponent(artist.id)}/related`, { params: { exclude: frontier.current.map(a=>a.id).slice(0,120).join(',') } })).data;
+      const candidates=(await apiClient.get<Artist[]>(`/artists/${encodeURIComponent(artist.id)}/related`, { params: { expand: true, exclude: frontier.current.map(a=>a.id).slice(0,200).join(',') } })).data;
       if (request !== generation.current || !selectedRef.current.some(a => a.id===artist.id)) return;
       const previous = new Set(frontier.current.map(a => a.id));
       setRelatedTo(artist.name);

@@ -24,6 +24,8 @@ interface SettingsState {
   audioQuality: 'high' | 'normal';
   normalizeAudio: boolean;
   setNormalizeAudio: (enabled: boolean) => void;
+  soundcloudSearch: boolean;
+  setSoundcloudSearch: (enabled: boolean) => void;
   showTopCloud: boolean;
   isNotificationsOpen: boolean;
   isSettingsOpen: boolean;
@@ -120,6 +122,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   audioQuality: 'high',
   normalizeAudio: (() => { try { return localStorage.getItem('spoty_normalize_audio') === 'true'; } catch { return false; } })(),
   setNormalizeAudio: enabled => { try { localStorage.setItem('spoty_normalize_audio', String(enabled)); } catch {} set({ normalizeAudio: enabled }); },
+  soundcloudSearch: (() => { try { return localStorage.getItem('spoty_sc_search') !== 'false'; } catch { return true; } })(),
+  setSoundcloudSearch: enabled => { try { localStorage.setItem('spoty_sc_search', String(enabled)); } catch {} set({ soundcloudSearch: enabled }); },
   showTopCloud: getInitialTopCloud(),
   isNotificationsOpen: false,
   isSettingsOpen: false,

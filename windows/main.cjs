@@ -1,5 +1,5 @@
 const { app, BaseWindow, WebContentsView, ipcMain, protocol, net, shell, safeStorage, Tray, Menu, nativeImage, nativeTheme, screen } = require('electron');
-const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
+const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url'), { spawn } = require('node:child_process');
 const { assetPath, externalUrl, request, account } = require('./security.cjs');
 const { contentBounds, resizeBounds, EDGES } = require('./windowFrame.cjs');
 const { createUpdater } = require('./updater.cjs');
@@ -18,12 +18,29 @@ else {
     app.on('second-instance', showSpoty);
     app.whenReady().then(() => {
         nativeTheme.themeSource = 'dark';
-        const updater = createUpdater({ directory: path.join(app.getPath('userData'), 'updates'), version: app.getVersion(), fetch: (...args) => net.fetch(...args), launch: file => shell.openPath(file), quit: () => app.quit() });
+        const launchSilentUpdate = installerFile => {
+            const exe = process.execPath;
+            const esc = s => String(s).replace(/'/g, "''");
+            const script = [
+                `Wait-Process -Id ${process.pid} -Timeout 15 -ErrorAction SilentlyContinue`,
+                `Start-Sleep -Milliseconds 300`,
+                `$p = Start-Process -FilePath '${esc(installerFile)}' -ArgumentList '/S' -PassThru -Wait`,
+                `if ($p.ExitCode -eq 0 -or (Test-Path '${esc(exe)}')) { Start-Process -FilePath '${esc(exe)}' }`,
+            ].join('; ');
+            const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+                detached: true,
+                windowsHide: true,
+                stdio: 'ignore',
+            });
+            child.unref();
+            return '';
+        };
+        const updater = createUpdater({ directory: path.join(app.getPath('userData'), 'updates'), version: app.getVersion(), fetch: (...args) => net.fetch(...args), launch: launchSilentUpdate, quit: () => { quitting = true; app.quit(); } });
         protocol.handle('spoty', req => {
             const url = new URL(req.url);
             if (url.host !== 'app' || !['GET', 'HEAD'].includes(req.method))
                 return new Response('', { status: 403 });
-            if (/^\/(uploads|videos)\//.test(url.pathname)) {
+            if (/^\/(uploads|videos)\//.test(url.pathname) || url.pathname === '/api/v1/artists/cover') {
                 const headers = {};
                 for (const key of ['range', 'if-none-match', 'if-modified-since']) {
                     const value = req.headers.get(key);
@@ -149,13 +166,19 @@ else {
         tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({ width: 24, height: 24 }));
         tray.setToolTip('Spoty');
         tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Открыть Spoty', click: showSpoty }, { label: 'Пауза / продолжить', click: () => contents.send('spoty:toggle-play') }, { type: 'separator' }, { label: 'Выйти', click: () => { quitting = true; app.quit(); } }]));
+        tray.on('click', showSpoty);
         tray.on('double-click', showSpoty);
         window.on('close', event => { if (!quitting) {
             event.preventDefault();
             window.hide();
         } });
         window.on('closed', () => { contents.close(); chrome.webContents.close(); });
-        Promise.all([chrome.webContents.loadURL('spoty://app/chrome.html'), contents.loadURL('spoty://app/index.html')]).then(() => { layout(); window.show(); }).catch(() => window.show());
+        let shown = false;
+        const present = () => { if (shown || window.isDestroyed?.()) return; shown = true; layout(); window.show(); };
+        chrome.webContents.once?.('did-finish-load', present);
+        Promise.all([chrome.webContents.loadURL('spoty://app/chrome.html'), contents.loadURL('spoty://app/index.html')])
+            .then(present)
+            .catch(present);
     });
     app.on('before-quit', () => { quitting = true; });
     app.on('activate', showSpoty);

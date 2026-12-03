@@ -11,13 +11,13 @@ export function expandArtistFrontier(pool: Artist[], seed: Artist, related: Arti
   const fresh = related.filter(a => {
     if (!a.id || !a.name || ids.has(a.id) || names.has(nameKey(a))) return false;
     ids.add(a.id); names.add(nameKey(a)); return true;
-  }).slice(0, 18);
+  }).slice(0, 32);
   list.splice(list.findIndex(a => a.id === seed.id) + 1, 0, ...fresh);
   const keep = new Set(selected.map(a => a.id));
-  const bounded = list.slice(0, 120);
+  const bounded = list.slice(0, 240);
   for (const artist of selected) {
     if (!bounded.some(a => a.id === artist.id)) {
-      if (bounded.length >= 120) {
+      if (bounded.length >= 240) {
         let removable = bounded.length - 1;
         while (removable >= 0 && keep.has(bounded[removable].id)) removable--;
         if (removable >= 0) bounded.splice(removable, 1);

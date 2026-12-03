@@ -47,6 +47,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   useBrowseWarmup(tracks, 'search', !loading && !searchError && !!query.trim());
   const { haptic } = useTelegram();
   const t = useSettingsStore(state => state.t);
+  const soundcloudSearch = useSettingsStore(state => state.soundcloudSearch);
   const openAlbum = useNavigationStore((state) => state.openAlbum);
 
   // Debounce search
@@ -66,7 +67,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     setLoading(true);
     const timeout = setTimeout(async () => {
       try {
-        const res = await api.search(query.trim(), activeType, 30);
+        const res = await api.search(query.trim(), activeType, 30, soundcloudSearch);
         if (cancelled) return;
         setTracks(res.tracks || []);
         setArtists(res.artists || []);
@@ -81,7 +82,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     }, 350);
 
     return () => { cancelled = true; clearTimeout(timeout); };
-  }, [query, activeType, retry]);
+  }, [query, activeType, retry, soundcloudSearch]);
 
   const handleCategoryClick = (genre: string) => {
     haptic.impact('light');

@@ -20,7 +20,8 @@ const run = (args) => {
 run(['node_modules/typescript/bin/tsc']);
 run(['node_modules/vite/bin/vite.js', 'build', '--outDir', output, '--emptyOutDir']);
 let html = readFileSync(resolve(output, 'index.html'), 'utf8');
-html = html.replace(/<script src="https:\/\/telegram.org\/js\/telegram-web-app.js"><\/script>/, '');
+html = html.replace(/<script[\s\S]*?telegram-web-app\.js[\s\S]*?<\/script>/i, '');
+html = html.replace(/<link[^>]+rel="preload"[^>]+fonts\.googleapis\.com[^>]*>\s*(?:<noscript>[\s\S]*?<\/noscript>)?/i, '<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">');
 const policy = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; media-src 'self' https: blob: data:; connect-src 'self' https://api.github.com ${origin}; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'none'`;
 html = html.replace('<head>', `<head>\n<meta http-equiv="Content-Security-Policy" content="${policy}">`);
   html = html.replace('<html lang="ru" class="dark">', '<html lang="ru" class="dark native-client native-desktop">');

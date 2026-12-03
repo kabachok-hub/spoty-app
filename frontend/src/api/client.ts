@@ -58,8 +58,8 @@ export const api = {
     const res = await apiClient.get<ChartsData>('/search/charts');
     return res.data;
   },
-  search: async (q: string, type: string = 'all', limit: number = 25): Promise<SearchResults> => {
-    const res = await apiClient.get<SearchResults>('/search', { params: { q, type, limit } });
+  search: async (q: string, type: string = 'all', limit: number = 25, sc: boolean = true): Promise<SearchResults> => {
+    const res = await apiClient.get<SearchResults>('/search', { params: { q, type, limit, sc } });
     return res.data;
   },
   getTrack: async (id: string): Promise<Track> => {
