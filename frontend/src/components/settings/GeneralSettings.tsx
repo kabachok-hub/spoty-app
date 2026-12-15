@@ -22,9 +22,9 @@ export function GeneralSettings() {
     </section>
     <SpotifyImport key={user?.telegram_id} />
     <section className="spoty-setting-section">
-      <h3>Поиск</h3>
+      <h3>Поиск и лента</h3>
       <label className="spoty-setting-row">
-        <span>Поиск в SoundCloud (запасные треки)</span>
+        <span>Треки из SoundCloud <small>Показывать в поиске, в ленте и у исполнителей</small></span>
         <input
           type="checkbox"
           aria-label="Поиск в SoundCloud"

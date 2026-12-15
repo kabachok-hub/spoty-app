@@ -25,12 +25,16 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [artist, setArtist] = useState<Artist | null>(null);
   const [topTracks, setTopTracks] = useState<Track[]>([]);
+  const [scTracks, setScTracks] = useState<Track[]>([]);
   const [albums, setAlbums] = useState<Album[]>([]);
   const [showAllTracks, setShowAllTracks] = useState(false);
+  const [showAllScTracks, setShowAllScTracks] = useState(false);
   const [playingAlbumId, setPlayingAlbumId] = useState<string | null>(null);
   const spotifyId = /^sp_([A-Za-z0-9]{22})$/.exec(artistId)?.[1];
+  const soundcloudSearch = useSettingsStore((state) => state.soundcloudSearch);
 
-  const isFollowing = useUserStore((state) => state.isFollowing(artistId));
+  const canonicalArtistId = artist?.canonical_id || artistId;
+  const isFollowing = useUserStore((state) => state.isFollowing(canonicalArtistId) || state.isFollowing(artistId));
   const toggleFollowArtist = useUserStore((state) => state.toggleFollowArtist);
   const setQueue = usePlayerStore((state) => state.setQueue);
   const toggleShuffle = usePlayerStore((state) => state.toggleShuffle);
@@ -49,6 +53,8 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
   }, [setupBackButton, onBack]);
 
   useEffect(() => {
+    setShowAllTracks(false);
+    setShowAllScTracks(false);
     async function loadArtistData() {
       setLoading(true);
       try {
@@ -70,26 +76,48 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
     loadArtistData();
   }, [artistId, spotifyId]);
 
+  useEffect(() => {
+    if (!soundcloudSearch) {
+      setScTracks([]);
+      return;
+    }
+    let cancelled = false;
+    setScTracks([]);
+    void api.getArtistSoundCloudTracks(artistId, true, 30)
+      .then((rows) => { if (!cancelled) setScTracks(rows || []); })
+      .catch(() => { if (!cancelled) setScTracks([]); });
+    return () => { cancelled = true; };
+  }, [artistId, soundcloudSearch]);
+
+  const visibleTopTracks = soundcloudSearch ? topTracks : topTracks.filter((tr) => !tr.id.startsWith('sc_'));
+  const visibleScTracks = !soundcloudSearch
+    ? []
+    : (albums.length === 0 && visibleTopTracks.length > 0 && visibleTopTracks.every((tr) => tr.id.startsWith('sc_')))
+      ? scTracks.filter((st) => !visibleTopTracks.some((tt) => tt.id === st.id))
+      : scTracks;
+
   const handlePlayAll = () => {
-    if (topTracks.length > 0) {
+    const playable = visibleTopTracks.length > 0 ? visibleTopTracks : visibleScTracks;
+    if (playable.length > 0) {
       haptic.impact('medium');
-      setQueue(topTracks, 0);
+      setQueue(playable, 0);
     }
   };
 
   const handleShufflePlay = () => {
-    if (topTracks.length > 0) {
+    const playable = visibleTopTracks.length > 0 ? visibleTopTracks : visibleScTracks;
+    if (playable.length > 0) {
       haptic.impact('medium');
       toggleShuffle();
-      const randomIdx = Math.floor(Math.random() * topTracks.length);
-      setQueue(topTracks, randomIdx);
+      const randomIdx = Math.floor(Math.random() * playable.length);
+      setQueue(playable, randomIdx);
     }
   };
 
   const handleFollowToggle = () => {
     if (artist) {
       haptic.notification('success');
-      toggleFollowArtist(artist);
+      toggleFollowArtist({ ...artist, id: canonicalArtistId });
     }
   };
 
@@ -161,7 +189,8 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
     );
   }
 
-  const displayedTracks = showAllTracks ? topTracks : topTracks.slice(0, 5);
+  const displayedTracks = showAllTracks ? visibleTopTracks : visibleTopTracks.slice(0, 5);
+  const displayedScTracks = showAllScTracks ? visibleScTracks : visibleScTracks.slice(0, 5);
 
   return (
     <div className="pb-32 select-none animate-fade-in">
@@ -234,7 +263,7 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
       </div>
 
       {/* Popular Tracks Section */}
-      {topTracks.length > 0 && <div className="px-5 mt-2">
+      {visibleTopTracks.length > 0 && <div className="px-5 mt-2">
         <h2 className="text-lg font-bold text-white mb-3">{t('popular')}</h2>
         <div className="space-y-1">
           {displayedTracks.map((track, idx) => (
@@ -242,12 +271,12 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
               key={track.id}
               track={track}
               index={idx}
-              queueContext={topTracks}
+              queueContext={visibleTopTracks}
             />
           ))}
         </div>
 
-        {topTracks.length > 5 && (
+        {visibleTopTracks.length > 5 && (
           <button
             onClick={() => {
               haptic.selection();
@@ -351,6 +380,45 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
               );
             })}
           </ScrollableRow>
+        </div>
+      )}
+
+      {/* SoundCloud Releases Section */}
+      {visibleScTracks.length > 0 && (
+        <div data-testid="artist-soundcloud-section" className="px-5 mt-8">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h2 className="text-lg font-bold text-white">На SoundCloud</h2>
+              <p className="text-xs text-zinc-400 mt-0.5">Релизы, эксклюзивы и фиты с SoundCloud</p>
+            </div>
+            <button
+              onClick={() => { haptic.impact('medium'); setQueue(visibleScTracks, 0); }}
+              className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition"
+            >
+              Слушать
+            </button>
+          </div>
+          <div className="space-y-1">
+            {displayedScTracks.map((track, idx) => (
+              <TrackRow
+                key={track.id}
+                track={track}
+                index={idx}
+                queueContext={visibleScTracks}
+              />
+            ))}
+          </div>
+          {visibleScTracks.length > 5 && (
+            <button
+              onClick={() => {
+                haptic.selection();
+                setShowAllScTracks(!showAllScTracks);
+              }}
+              className="mt-3 text-xs font-bold text-zinc-400 hover:text-white transition py-1 inline-block"
+            >
+              {showAllScTracks ? t('show_less') : t('show_all')}
+            </button>
+          )}
         </div>
       )}
     </div>

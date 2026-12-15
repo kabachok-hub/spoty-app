@@ -39,7 +39,8 @@ export const MixPage: React.FC<MixPageProps> = ({
   const pinned = !showRefreshed && playingTracks.length > 0;
   useUserStore(s => s.dislikes);
   useUserStore(s => s.mutedArtists);
-  const tracks = (pinned ? playingTracks : rawTracks).filter(t => !excludedFromMix(t));
+  const soundcloudSearch = useSettingsStore((state) => state.soundcloudSearch);
+  const tracks = (pinned ? playingTracks : rawTracks).filter(t => !excludedFromMix(t) && (soundcloudSearch || !t.id.startsWith('sc_')));
   const [filterMode, setFilterMode] = useState<'all' | 'familiar' | 'discovery'>('all');
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
 
@@ -99,7 +100,7 @@ export const MixPage: React.FC<MixPageProps> = ({
     setShowRefreshed(false);
     loadMixTracks(false);
     return () => { ++request.current; };
-  }, [mix.id, mix.query, mix.title, ownerId]);
+  }, [mix.id, mix.query, mix.title, ownerId, soundcloudSearch]);
 
   const familiarTracks = tracks.filter((t) => t.is_familiar);
   const discoveryTracks = tracks.filter((t) => !t.is_familiar);

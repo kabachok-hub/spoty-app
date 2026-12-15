@@ -8,6 +8,12 @@ import { Track, Artist, Album, Playlist, User, SearchResults, ChartsData, AdminS
 
 const API_BASE = (import.meta.env.VITE_API_URL || '') + '/api/v1';
 const mixRequests = new Map<string, { tracks: Promise<{ rows: Track[]; prepared?: string }>; expires: number }>();
+const isSoundcloudEnabled = (): boolean => {
+  try { return localStorage.getItem('spoty_sc_search') !== 'false'; } catch { return true; }
+};
+if (typeof window !== 'undefined') {
+  window.addEventListener('spoty:soundcloud-changed', () => { mixRequests.clear(); });
+}
 
 export const apiClient = axios.create({
   baseURL: API_BASE,
@@ -58,7 +64,7 @@ export const api = {
     const res = await apiClient.get<ChartsData>('/search/charts');
     return res.data;
   },
-  search: async (q: string, type: string = 'all', limit: number = 25, sc: boolean = true): Promise<SearchResults> => {
+  search: async (q: string, type: string = 'all', limit: number = 25, sc: boolean = isSoundcloudEnabled()): Promise<SearchResults> => {
     const res = await apiClient.get<SearchResults>('/search', { params: { q, type, limit, sc } });
     return res.data;
   },
@@ -75,19 +81,19 @@ export const api = {
     return res.data;
   },
   getMixTracks: async (query: string, limit = 50, forceRefresh = false, mixId?: string,
-    prepareFallback?: (tracks: Track[]) => void): Promise<Track[]> => {
+    prepareFallback?: (tracks: Track[]) => void, sc = isSoundcloudEnabled()): Promise<Track[]> => {
     const { novelty, diversity } = useMixTuning.getState();
     const owner = useUserStore.getState().user?.telegram_id;
-    const key = JSON.stringify([owner, query, mixId, limit, novelty, diversity]);
+    const key = JSON.stringify([owner, query, mixId, limit, novelty, diversity, sc]);
     const cached = mixRequests.get(key);
     const visibleTracks = ({ rows, prepared }: { rows: Track[]; prepared?: string }) => {
-      const visible = rows.filter(track => !excludedFromMix(track));
+      const visible = rows.filter(track => !excludedFromMix(track) && (sc || !track.id.startsWith('sc_')));
       if (visible.length && visible[0].id !== prepared) prepareFallback?.(visible.slice(0, 1));
       return visible;
     };
     if (!forceRefresh && cached && cached.expires > Date.now()) return visibleTracks(await cached.tracks);
     const tracks = apiClient.get<Track[]>('/recommendations/mix/tracks', {
-      params: { q: query, limit, force_refresh: forceRefresh, novelty, diversity,
+      params: { q: query, limit, force_refresh: forceRefresh, novelty, diversity, sc,
         ...(mixId ? { mix_id: mixId } : {}), ...(prepareFallback ? { prepare_first: true } : {}) },
     }).then(response => ({ rows: response.data, prepared: response.headers['x-spoty-prepared-track'] }));
     const entry = { tracks, expires: Date.now() + 90000 };
@@ -164,6 +170,11 @@ export const api = {
   },
   getArtistAlbums: async (id: string): Promise<Album[]> => {
     const res = await apiClient.get<Album[]>(`/artists/${id}/albums`);
+    return res.data;
+  },
+  getArtistSoundCloudTracks: async (id: string, sc = isSoundcloudEnabled(), limit = 30): Promise<Track[]> => {
+    if (!sc) return [];
+    const res = await apiClient.get<Track[]>(`/artists/${id}/soundcloud-tracks`, { params: { sc, limit } });
     return res.data;
   },
   followArtist: async (id: string): Promise<{ status: string; is_following: boolean }> => {
@@ -270,8 +281,8 @@ export const api = {
   },
   removeDislike: async (id: string): Promise<void> => { await apiClient.delete(`/me/dislikes/${encodeURIComponent(id)}`); },
 
-  getMyHistory: async (): Promise<Track[]> => {
-    const res = await apiClient.get<Track[]>('/me/history');
+  getMyHistory: async (sc = isSoundcloudEnabled()): Promise<Track[]> => {
+    const res = await apiClient.get<Track[]>('/me/history', { params: { sc } });
     return res.data;
   },
   recordHistory: async (track: Track): Promise<void> => {
@@ -346,10 +357,13 @@ export const api = {
 
   // Similar tracks (for Radio Mode / Up Next)
   getSimilarTracks: async (trackId: string, artistName: string, title: string, limit = 20, exclude: string[] = []) => {
+    const sc = isSoundcloudEnabled();
     const res = await apiClient.get(`/tracks/${trackId}/similar`, {
-      params: { artist_name: artistName, title, limit, exclude: exclude.join(',') },
+      params: { artist_name: artistName, title, limit, exclude: exclude.join(','), sc },
     });
-    return (res.data as Track[]).filter(t => !excludedFromMix(t)).map(t => ({ ...t, recommended_automatically: true }));
+    return (res.data as Track[])
+      .filter(t => !excludedFromMix(t) && (sc || !t.id.startsWith('sc_')))
+      .map(t => ({ ...t, recommended_automatically: true }));
   },
 
   // PC & Telegram Account Synchronization

@@ -25,6 +25,7 @@ export interface Track {
 
 export interface Artist {
   id: string;
+  canonical_id?: string;
   name: string;
   picture_url: string;
   nb_fan?: number;

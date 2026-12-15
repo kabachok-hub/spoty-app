@@ -2,6 +2,10 @@ import { api, apiClient } from '../api/client';
 import type { Track } from '../api/types';
 import type { ActiveMixContext } from '../store/playerStore';
 
+const isSoundcloudEnabled = (): boolean => {
+  try { return localStorage.getItem('spoty_sc_search') !== 'false'; } catch { return true; }
+};
+
 type Mix = { id: string; title: string; title_en?: string; query?: string; type?: string };
 export function orderedMixes(feed: Mix[], context: ActiveMixContext | null): Mix[] {
   const visited = new Set([...(context?.visitedMixIds || []), ...(context ? [context.id] : [])]);
@@ -12,13 +16,14 @@ export function orderedMixes(feed: Mix[], context: ActiveMixContext | null): Mix
 }
 export async function planContinuation(track: Track, queue: Track[], context: ActiveMixContext | null): Promise<Track[]> {
   if (context?.type === 'mood_radio') return [];
+  const sc = isSoundcloudEnabled();
   const ids = new Set(queue.map(t => t.id));
-  const fresh = (rows: Track[]) => rows.filter(t => !ids.has(t.id) && Number(t.duration) >= 45);
+  const fresh = (rows: Track[]) => rows.filter(t => !ids.has(t.id) && Number(t.duration) >= 45 && (sc || !t.id.startsWith('sc_')));
   const visited = new Set([...(context?.visitedMixIds || []), ...(context ? [context.id] : [])]);
   // A radio tail continues radio instead of cycling back through the home mixes.
   if (!context?.id.startsWith('autoplay-radio-')) {
     let home: any = {};
-    try { home = (await apiClient.get('/recommendations/home')).data || {}; } catch { /* explicit next still works */ }
+    try { home = (await apiClient.get('/recommendations/home', { params: { sc } })).data || {}; } catch { /* explicit next still works */ }
     const candidates = orderedMixes([...(home.daily_mixes || []), ...(home.best_mixes || []), ...(home.recommended_stations || [])], context);
     const tried = new Set<string>();
     for (const mix of candidates) {

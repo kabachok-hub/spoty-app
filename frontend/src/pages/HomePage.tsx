@@ -29,7 +29,7 @@ interface HomePageProps {
 }
 
 type FilterChip = 'all' | 'music' | 'mixes';
-type StartupMixes = { daily: MixItem[]; artistClusters?: MixItem[]; best: MixItem[]; filtered: boolean; recent: MixItem[] };
+type StartupMixes = { daily: MixItem[]; artistClusters?: MixItem[]; best: MixItem[]; filtered: boolean; recent: MixItem[]; scEnabled?: boolean };
 
 
 
@@ -71,7 +71,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   const initUser = useUserStore(state => state.initUser);
   const favorites = useUserStore((state) => state.favorites);
   const followed = useUserStore((state) => state.followedArtists);
-  const trustedArtists = new Set([...followed.map(artist => artist.name), ...favorites.map(track => track.artist_name)].map(artistKey));
+  const soundcloudSearch = useSettingsStore((state) => state.soundcloudSearch);
+  const visibleFavoritesForSeeds = soundcloudSearch ? favorites : favorites.filter(track => !track.id.startsWith('sc_'));
+  const trustedArtists = new Set([...followed.map(artist => artist.name), ...visibleFavoritesForSeeds.map(track => track.artist_name)].map(artistKey));
   // Older servers can still send artist mixes seeded by a single play. Until they
   // report filtered history, only show cards anchored to explicit library choices.
   const hasTrustedSeed = (mix: MixItem) => {
@@ -122,17 +124,18 @@ export const HomePage: React.FC<HomePageProps> = ({
       setRecentItems(mixes.recent);
     };
     const cached = readStartupSnapshot<StartupMixes>('home', userId);
-    if (cached && !force) applyMixes(cached);
+    const cacheMatchesSc = Boolean(cached && (cached.scEnabled ?? true) === soundcloudSearch);
+    if (cacheMatchesSc && cached && !force) applyMixes(cached);
     if (force) {
       setIsRefreshing(true);
       haptic.impact('medium');
     } else {
-      setLoading(!cached);
+      setLoading(!cacheMatchesSc);
     }
     void api.getRecentContexts().then(contexts => {
       if (valid()) useRecentShelf.getState().hydrate(owner, contexts);
     }).catch(() => {});
-    void api.getMyHistory().then(history => {
+    void api.getMyHistory(soundcloudSearch).then(history => {
       if (!valid()) return;
       setRecentTracks(history);
       if (!useRecentShelf.getState().entries.some(entry => entry.track)) {
@@ -141,11 +144,11 @@ export const HomePage: React.FC<HomePageProps> = ({
     }).catch(() => {});
     const refreshMixCards = async (attempt = 0) => {
       const { data: recs } = await apiClient.get('/recommendations/home', {
-        params: { include_charts: false, force_refresh: force },
+        params: { include_charts: false, force_refresh: force, sc: soundcloudSearch },
       });
       if (!valid()) return;
       const mixes = { daily: recs.daily_mixes || [], artistClusters: recs.artist_cluster_mixes || [], best: recs.best_mixes || [],
-        filtered: recs.taste_history_filtered === true, recent: recs.recent_items || [] };
+        filtered: recs.taste_history_filtered === true, recent: recs.recent_items || [], scEnabled: soundcloudSearch };
       applyMixes(mixes);
       saveStartupSnapshot('home', userId, mixes);
       if (recs.home_refreshing && attempt < 4) {
@@ -213,7 +216,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refreshExpired);
     };
-  }, [accountId]);
+  }, [accountId, soundcloudSearch]);
 
 
   const handleMixClick = (mix: MixItem, allMixesList?: MixItem[]) => {
@@ -317,7 +320,11 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
   };
 
-  useBrowseWarmup(recentTracks.length > 0 ? recentTracks : chartTracks, 'home', filter !== 'mixes');
+  const visibleRecentTracks = soundcloudSearch ? recentTracks : recentTracks.filter(track => !track.id.startsWith('sc_'));
+  const visibleShelfEntries = shelfEntries.filter(entry =>
+    (filter !== 'mixes' || entry.mix) && (soundcloudSearch || !entry.track || !entry.track.id.startsWith('sc_'))
+  );
+  useBrowseWarmup(visibleRecentTracks.length > 0 ? visibleRecentTracks : chartTracks, 'home', filter !== 'mixes');
   const nextMixToWarm = usePlayerStore(state => state.activeMix?.nextMix);
   const playing = usePlayerStore(state => state.isPlaying);
   useEffect(() => {
@@ -431,7 +438,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <TrendingUp size={13} /> Чарты
         </button>
       } />}
-      {isSignedIn && (shelfEntries.length > 0 || favorites.length > 0) && (
+      {isSignedIn && (visibleShelfEntries.length > 0 || favorites.length > 0) && (
         <section data-testid="recent-shelf" className="rounded-2xl border border-white/5 bg-white/[0.025] p-4 md:p-5 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div><h2 className="text-lg font-bold text-white">Недавно слушал</h2>
@@ -443,8 +450,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="aspect-square rounded-lg bg-gradient-to-br from-indigo-700 to-purple-400 flex items-center justify-center mb-2"><Heart size={44} className="fill-white text-white" /></div>
               <div className="text-sm font-bold">Любимые треки</div><div className="text-xs text-zinc-400 mt-1">{favorites.length} треков</div>
             </button>}
-            {shelfEntries.filter(entry => filter !== 'mixes' || entry.mix).map(entry => <div key={entry.key} className="w-36 sm:w-40 flex-shrink-0">
-              {entry.mix ? <MixCard mix={entry.mix} onClick={m => handleMixClick(m, [...personalMixes,...familiarMixes,...bestMixes,...stations])} onPlay={handlePlayMixDirectly} /> : entry.track && <button onClick={() => playTrack(entry.track!, shelfEntries.flatMap(e => e.track ? [e.track] : []))} className="group w-full text-left p-2.5 rounded-xl hover:bg-white/5 transition-colors">
+            {visibleShelfEntries.map(entry => <div key={entry.key} className="w-36 sm:w-40 flex-shrink-0">
+              {entry.mix ? <MixCard mix={entry.mix} onClick={m => handleMixClick(m, [...personalMixes,...familiarMixes,...bestMixes,...stations])} onPlay={handlePlayMixDirectly} /> : entry.track && <button onClick={() => playTrack(entry.track!, visibleShelfEntries.flatMap(e => e.track ? [e.track] : []))} className="group w-full text-left p-2.5 rounded-xl hover:bg-white/5 transition-colors">
                 <div className="relative aspect-square mb-2"><img src={entry.track.cover_url || '/placeholder.png'} alt="" className="w-full h-full object-cover rounded-lg" />
                   <span className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[#1DB954] text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition"><Play size={18} className="fill-black" /></span></div>
                 <div className="text-sm font-bold truncate">{entry.track.title}</div><div className="text-xs text-zinc-400 truncate mt-1">{entry.track.artist_name}</div>

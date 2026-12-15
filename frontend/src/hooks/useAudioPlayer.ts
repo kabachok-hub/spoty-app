@@ -465,10 +465,12 @@ export async function playNextTrackSync(_ignored?: HTMLAudioElement | null) {
     await playWithDeadline(toDeck);
   } catch (e) {
     console.warn('[useAudioPlayer] Switch deck failed to start; keeping current deck:', e);
-    if (fromDeck.ended) usePlayerStore.getState().setPlaying(false);
     toDeck.pause();
     isSwitchingDeck = false;
     hasTriggeredTransition = false;
+    if (fromDeck.ended) {
+      usePlayerStore.getState().nextTrack('ended');
+    }
     return;
   }
 

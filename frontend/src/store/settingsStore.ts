@@ -123,7 +123,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   normalizeAudio: (() => { try { return localStorage.getItem('spoty_normalize_audio') === 'true'; } catch { return false; } })(),
   setNormalizeAudio: enabled => { try { localStorage.setItem('spoty_normalize_audio', String(enabled)); } catch {} set({ normalizeAudio: enabled }); },
   soundcloudSearch: (() => { try { return localStorage.getItem('spoty_sc_search') !== 'false'; } catch { return true; } })(),
-  setSoundcloudSearch: enabled => { try { localStorage.setItem('spoty_sc_search', String(enabled)); } catch {} set({ soundcloudSearch: enabled }); },
+  setSoundcloudSearch: enabled => {
+    try { localStorage.setItem('spoty_sc_search', String(enabled)); } catch {}
+    set({ soundcloudSearch: enabled });
+    try { window.dispatchEvent(new CustomEvent('spoty:soundcloud-changed', { detail: enabled })); } catch {}
+  },
   showTopCloud: getInitialTopCloud(),
   isNotificationsOpen: false,
   isSettingsOpen: false,

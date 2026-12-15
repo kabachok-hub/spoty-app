@@ -1,5 +1,6 @@
 import { apiClient } from '../api/client';
 import { artistKey, excludedFromMix, trackSignature } from '../store/recommendationPreferences';
+import { useSettingsStore } from '../store/settingsStore';
 import type { Artist, Track } from '../api/types';
 
 export const MOOD_STATIONS = [
@@ -35,11 +36,11 @@ const labels = (track: Track) => [
 const alternateRecording = (track: Track) => track.id === '3631619192'
   || /(?:\b(?:clean (?:edit|version)|radio (?:edit|version)|censored)\b|[(\[]clean[)\]]|цензур|без мата|радиоверсия)/iu.test(track.title);
 
-function musicPool(tracks: Track[]) {
+function musicPool(tracks: Track[], includeSc = true) {
   const seen = new Set<string>();
   return tracks.filter(track => {
     const key = trackSignature(track);
-    if (!track.id || !track.title || !track.artist_name || alternateRecording(track) || excludedFromMix(track) || seen.has(key)) return false;
+    if (!track.id || !track.title || !track.artist_name || (!includeSc && track.id.startsWith('sc_')) || alternateRecording(track) || excludedFromMix(track) || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
@@ -98,17 +99,20 @@ export function rankMoodTracks(mood: Mood, candidates: Track[], moodMatches: Tra
 }
 
 export async function loadMoodTracks(mood: Mood, followed: Artist[], favorites: Track[], signedIn: boolean) {
+  const sc = useSettingsStore.getState().soundcloudSearch;
   const read = async <T,>(path: string, params?: object): Promise<T | undefined> => {
     const response = await apiClient.get<T>(path, { params, timeout: 6500 }).catch(() => undefined);
     return response?.data;
   };
   const queries = Promise.all([mood.query, mood.extra].map(q =>
-    read<{ tracks: Track[] }>('/search', { q, type: 'track', limit: 25 })));
+    read<{ tracks: Track[] }>('/search', { q, type: 'track', limit: 25, sc })));
   const history = signedIn ? await read<Track[]>('/me/history/taste') || [] : [];
-  const seeds = pickSeeds(followed, favorites, history);
+  const visibleFavs = sc ? favorites : favorites.filter(t => !t.id.startsWith('sc_'));
+  const visibleHist = sc ? history : history.filter(t => !t.id.startsWith('sc_'));
+  const seeds = pickSeeds(followed, visibleFavs, visibleHist);
   const [search, libraryMood, ownTracks, relatedRows] = await Promise.all([
     queries,
-    read<Track[]>(`/recommendations/mood/${mood.id}`, { limit: 40 }),
+    read<Track[]>(`/recommendations/mood/${mood.id}`, { limit: 40, sc }),
     Promise.all(seeds.map(artist => read<Track[]>(`/artists/${artist.id}/top-tracks`))),
     Promise.all(seeds.slice(0, 2).map(artist => read<RelatedArtist[]>(`/artists/${artist.id}/related`))),
   ]);
@@ -119,18 +123,19 @@ export async function loadMoodTracks(mood: Mood, followed: Artist[], favorites: 
   )).values()].slice(0, 4);
   const nearbyTracks = await Promise.all(related.map(artist => read<Track[]>(`/artists/${artist.id}/top-tracks`)));
   const moodMatches = [...(libraryMood || []), ...search.flatMap(result => result?.tracks || [])];
-  const candidates = [...(libraryMood || []), ...favorites.slice(0, 120), ...history.slice(0, 100), ...ownTracks.flatMap(rows => rows || []),
+  const candidates = [...(libraryMood || []), ...visibleFavs.slice(0, 120), ...visibleHist.slice(0, 100), ...ownTracks.flatMap(rows => rows || []),
     ...nearbyTracks.flatMap(rows => rows || [])];
   if (!followed.length && !favorites.length && !history.length) {
     return { tracks: [], status: 'empty-library' as const };
   }
-  const tracks = rankMoodTracks(mood, candidates, moodMatches, followed, favorites, history, related);
+  const tracks = rankMoodTracks(mood, candidates, moodMatches, followed, visibleFavs, visibleHist, related)
+    .filter(track => sc || !track.id.startsWith('sc_'));
   if (tracks.length >= 8) return { tracks, status: 'matched' as const };
   // Sparse catalogue metadata: fill from this listener's pool only. Rotate the
   // order per station and day, keeping tracks with actual mood evidence first.
   const known = new Set(tracks.map(trackSignature));
   const seed = mood.id + new Date().toISOString().slice(0, 10);
-  const filler = musicPool(candidates).filter(track => !known.has(trackSignature(track)))
+  const filler = musicPool(candidates, sc).filter(track => !known.has(trackSignature(track)))
     .map(track => {
       let hash = 2166136261;
       for (const c of track.id + seed) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
