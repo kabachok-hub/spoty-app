@@ -1,0 +1,161 @@
+/* Home: cover art brings the color; panels leave the user's backdrop visible. */
+.spoty-home {
+  --home-surface: #202125;
+  --home-raised: #2a2b30;
+  --home-edge: #ffffff19;
+  --home-text: #f0f0f1;
+  --home-muted: #b6b7c0;
+  --home-accent: var(--accent-color, #1db954);
+  min-width: 0;
+  container: spoty-home / inline-size;
+}
+.spoty-home h2 { color: var(--home-text); font-weight: 720; line-height: 1.2; }
+.spoty-home-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.spoty-home-filter, .spoty-home-action {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid var(--home-edge);
+  border-radius: 999px;
+  color: var(--home-text);
+  background: var(--home-surface);
+  font-size: 12px;
+  font-weight: 650;
+}
+.spoty-home-filter:hover, .spoty-home-action:hover { background: var(--home-raised); }
+.spoty-home-filter[aria-pressed=true] {
+  border-color: var(--home-accent);
+  background: var(--home-raised);
+}
+.spoty-home-action:disabled { opacity: .63; }
+.spoty-home :is(button,a[href]):focus-visible {
+  outline: 2px solid var(--home-accent);
+  outline-offset: -2px;
+}
+.spoty-home-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.spoty-home .spoty-daily-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.spoty-home .spoty-daily-grid .spoty-daily-tile {
+  position: relative;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--home-edge);
+  background: var(--home-surface);
+  border-radius: 12px;
+}
+.spoty-home .spoty-daily-tile:has([aria-pressed=true]) { border-color: var(--home-accent); }
+.spoty-home .spoty-daily-open {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
+}
+.spoty-home .spoty-daily-cover {
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 7px;
+  background: #303136;
+  box-shadow: none;
+  object-fit: cover;
+}
+.spoty-home .spoty-daily-copy { display: block; width: 100%; min-width: 0; }
+.spoty-home .spoty-daily-open strong { font-size: 14px; color: var(--home-text); }
+.spoty-home .spoty-daily-open strong + span { color: var(--home-muted); }
+.spoty-home .spoty-daily-play {
+  position: absolute;
+  inset: 10px 10px auto auto;
+  width: 44px;
+  height: 44px;
+}
+.spoty-home :is(.spoty-daily-play,.mix-art-play) {
+  display: grid;
+  place-items: center;
+  border: 1px solid #ffffff20;
+  border-radius: 50%;
+  color: var(--home-text);
+  background: #26272b;
+}
+.spoty-home :is(.spoty-daily-play,.mix-art-play):is(:hover,:focus-visible,[aria-pressed=true]) {
+  color: var(--home-accent);
+  border-color: var(--home-accent);
+  background: #111215;
+}
+.spoty-home .spoty-home-shelf-item {
+  display: block;
+  min-width: 0;
+  width: clamp(130px, 42cqw, 164px);
+  flex: 0 0 auto;
+}
+.spoty-home :is(.mix-art-card,.spoty-home-art-card) {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  text-align: start;
+  border: 1px solid var(--home-edge);
+  border-radius: 12px;
+  padding: 8px;
+  color: var(--home-text);
+  background: var(--home-surface);
+}
+.spoty-home :is(.mix-art-card,.spoty-home-art-card):hover { background: var(--home-raised); }
+.spoty-home .mix-art-card:has(.mix-art-play[aria-pressed=true]) { border-color: var(--home-accent); }
+.spoty-home :is(.mix-art-media,.spoty-home-artwork) {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  margin: 0 0 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #303136;
+  box-shadow: none;
+}
+.spoty-home .spoty-home-artwork.grid { display: grid; }
+.spoty-home :is(.mix-art-media,.spoty-home-artwork)>img { width: 100%; height: 100%; object-fit: cover; }
+.spoty-home .mix-art-placeholder {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 12px;
+  overflow: hidden;
+  text-align: center;
+  color: var(--home-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.spoty-home .mix-art-title { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.spoty-home .mix-art-subtitle { margin-top: 4px; color: var(--home-muted); font-size: 12px; line-height: 1.35; }
+.spoty-home .mix-art-open { position: absolute; inset: 0; z-index: 1; width: 100%; border-radius: inherit; }
+.spoty-home .mix-art-play { position: absolute; inset: auto 7px 7px auto; z-index: 2; width: 44px; height: 44px; }
+.spoty-home .spoty-mood-card {
+  min-height: 62px;
+  padding: 8px;
+  border: 1px solid var(--home-edge);
+  border-radius: 10px;
+  background: var(--home-surface);
+}
+.spoty-home .spoty-mood-card:hover { background: var(--home-raised); }
+.spoty-home .spoty-mood-card[aria-pressed=true] { border-color: var(--home-accent); }
+.spoty-home .spoty-mood-card .mood-symbol { display: none; }
+.spoty-home .spoty-mood-card .spoty-mood-action { width: 30px; height: 30px; background: #ffffff10; color: var(--home-text); }
+.spoty-home .spoty-mood-card:is(:hover,[aria-pressed=true]) .spoty-mood-action { background: #ffffff10; color: var(--home-accent); }
+.spoty-home .spoty-mood-card .spoty-mood-copy small { color: var(--home-muted); }
+.spoty-home .spoty-home-recent { background: var(--home-surface); border-color: var(--home-edge); }
+@container spoty-home (max-width: 248px) {
+  .spoty-home .spoty-daily-grid { grid-template-columns: minmax(0,1fr); }
+}
+@container spoty-home (min-width: 510px) {
+  .spoty-home .spoty-daily-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .spoty-home .spoty-daily-open { flex-direction: row; align-items: center; }
+  .spoty-home .spoty-daily-play { position: static; }
+  .spoty-home .spoty-home-shelf-item { width: clamp(150px, 22cqw, 182px); }
+}
+@container spoty-home (min-width: 930px) {
+  .spoty-home .spoty-daily-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@media (pointer: coarse) {
+  .spoty-home-filter,.spoty-home-action { min-height: 44px; }
+}

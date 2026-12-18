@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { usePlayerStore } from '../../store/playerStore';
 import { useUserStore } from '../../store/userStore';
+import { useSettingsStore } from '../../store/settingsStore';
 import { DislikeButton } from './DislikeButton';
 import { useTelegram } from '../../hooks/useTelegram';
 import { useNavigationStore } from '../../store/navigationStore';
@@ -34,6 +35,7 @@ import { ProgressBar } from './ProgressBar';
 
 export const MiniPlayer: React.FC = () => {
   const coverFilter = useCustomizationStore((state) => state.coverFilter);
+  const english = useSettingsStore((state) => state.language === 'en');
   const openArtist = useNavigationStore((state) => state.openArtist);
   const currentTrack = usePlayerStore((state) => state.currentTrack);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
@@ -165,86 +167,34 @@ export const MiniPlayer: React.FC = () => {
 
   return (
     <div
-      className={`fixed z-40 select-none glass-surface border border-white/10 shadow-2xl overflow-hidden
+      className={`spoty-transport fixed z-40 select-none glass-surface border border-white/10 shadow-2xl overflow-hidden
         bottom-[calc(var(--mobile-nav-offset,84px)+12px)]
         left-2 right-2 rounded-2xl
         md:overflow-visible md:bottom-0 md:left-0 md:right-0 md:rounded-none md:border-x-0 md:border-b-0 md:border-t md:border-white/10 md:px-6 md:py-2 md:h-[84px]`}
     >
-      {/* ─────────────────────────────────────────────────────────────
-          1. MOBILE VIEW (< md) — Exactly as before
-         ───────────────────────────────────────────────────────────── */}
-      <div className="md:hidden">
-        <div
-          onClick={handleOpenFullscreen}
-          className="flex items-center justify-between gap-2.5 p-2 cursor-pointer transition-all active:scale-[0.99]"
-        >
-          {/* Track thumbnail & info */}
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="relative w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 bg-[#181818] shadow">
-              <img
-                src={currentTrack.cover_url || '/placeholder.png'}
-                alt={currentTrack.title}
-                className={`w-full h-full object-cover ${coverFilter !== 'none' ? `filter-cover-${coverFilter}` : ''}`}
-              />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                {/* Animated waveform when playing */}
-                {isPlaying && (
-                  <div className="flex items-end gap-[2px] h-3.5 w-[14px] flex-shrink-0">
-                    {[0.8, 0.55, 1.0, 0.65].map((dur, i) => (
-                      <div
-                        key={i}
-                        className="flex-1 bg-[#1DB954] rounded-[1px]"
-                        style={{
-                          height: '100%',
-                          animation: `soundbar ${dur}s ease-in-out infinite`,
-                          animationDelay: `${i * 0.1}s`,
-                          transformOrigin: 'bottom',
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-                <div className="text-sm font-semibold text-white truncate">
-                  {currentTrack.title}
-                </div>
-              </div>
-              <span className="text-xs text-zinc-400 truncate text-left transition max-w-full block">
-                <ArtistNames track={currentTrack} />
-              </span>
-            </div>
-          </div>
-
-          {/* Right side controls */}
-          <div className="flex items-center gap-1 flex-shrink-0">
-            {/* Like Heart */}
-            <button
-              onClick={handleLikeToggle}
-              className="p-1.5 text-zinc-400 hover:text-white transition"
-              aria-label="Like"
-            >
-              <Heart
-                size={19}
-                className={isLiked ? 'text-[#1DB954] fill-[#1DB954]' : ''}
-              />
+      <div className="spoty-mobile-mini md:hidden">
+        <div className="spoty-mobile-mini-row">
+          <div className="spoty-mobile-mini-info">
+            <button type="button" className="spoty-mobile-mini-open" onClick={handleOpenFullscreen}
+              aria-label={(english ? 'Open player: ' : 'Открыть плеер: ') + currentTrack.title}>
+              <img src={currentTrack.cover_url || '/placeholder.png'} alt=""
+                className={coverFilter !== 'none' ? 'filter-cover-' + coverFilter : undefined} />
+              <span>{currentTrack.title}</span>
             </button>
-
-            <button onClick={(e) => { e.stopPropagation(); nextTrack(); }}
-              className="w-11 h-11 rounded-full flex items-center justify-center text-white hover:bg-white/10"
-              aria-label="Следующий трек"><SkipForward size={22} /></button>
-            {/* Play / Pause Toggle */}
-            <button
-              onClick={handlePlayToggle}
-              className="w-11 h-11 rounded-full bg-white text-black flex items-center justify-center hover:scale-105 active:scale-95 transition shadow-lg"
-              aria-label="Play/Pause"
-            >
-              {isPlaying ? (
-                <Pause size={18} className="fill-black" />
-              ) : (
-                <Play size={18} className="fill-black translate-x-0.5" />
-              )}
+            <div className="spoty-mobile-mini-artist"><ArtistNames track={currentTrack} /></div>
+          </div>
+          <div className="spoty-mobile-mini-actions">
+            <button type="button" onClick={handleLikeToggle} aria-pressed={isLiked}
+              aria-label={english ? 'Like track' : 'Нравится'}>
+              <Heart size={20} aria-hidden="true" fill={isLiked ? 'currentColor' : 'none'} />
+            </button>
+            <button type="button" onClick={() => nextTrack()} aria-label={english ? 'Next track' : 'Следующий трек'}>
+              <SkipForward size={21} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={handlePlayToggle} className="spoty-mobile-play"
+              aria-label={isPlaying ? (english ? 'Pause' : 'Пауза') : (english ? 'Play' : 'Воспроизвести')}>
+              {isPlaying ? <Pause size={18} fill="currentColor" aria-hidden="true" /> :
+                <Play size={18} fill="currentColor" className="translate-x-0.5" aria-hidden="true" />}
             </button>
           </div>
         </div>
@@ -276,9 +226,9 @@ export const MiniPlayer: React.FC = () => {
         )}
 
         {/* Slim progress bar strip */}
-        <div className="absolute left-0 right-0 bottom-0 h-0.5 bg-white/10">
+        <div aria-hidden="true" className="absolute left-0 right-0 bottom-0 h-0.5 bg-white/10">
           <div
-            className="h-full bg-white transition-all duration-200"
+            className="spoty-mobile-mini-progress h-full"
             style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
           />
         </div>
@@ -287,12 +237,12 @@ export const MiniPlayer: React.FC = () => {
       {/* ─────────────────────────────────────────────────────────────
           2. DESKTOP / PC VIEW (>= md) — Spotify Desktop Bottom Bar
          ───────────────────────────────────────────────────────────── */}
-      <div className="hidden md:flex items-center justify-between h-full gap-2 max-w-[1600px] mx-auto">
+      <div className="spoty-transport-desktop hidden md:flex items-center justify-between h-full gap-2 max-w-[1600px] mx-auto">
         {/* Left: Track Info */}
-        <div className="flex items-center gap-2 lg:gap-3.5 w-[22%] min-w-[140px] max-w-[300px]">
+        <div className="spoty-transport-track flex items-center gap-2 lg:gap-3.5 w-[22%] min-w-[140px] max-w-[300px]">
           <div
             onClick={handleOpenFullscreen}
-            className="relative w-14 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-[#242424] shadow cursor-pointer group"
+            className="spoty-transport-art relative w-14 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-[#242424] shadow cursor-pointer group"
           >
             <img
               src={currentTrack.cover_url || '/placeholder.png'}
@@ -306,7 +256,7 @@ export const MiniPlayer: React.FC = () => {
             </div>
           </div>
 
-          <div className="min-w-0 flex-1">
+          <div className="spoty-transport-meta min-w-0 flex-1">
             <div
               onClick={handleOpenFullscreen}
               className="text-sm font-bold text-white hover:underline cursor-pointer truncate"
@@ -321,7 +271,7 @@ export const MiniPlayer: React.FC = () => {
 
           <button
             onClick={handleLikeToggle}
-            className="p-2 text-zinc-400 hover:text-white transition rounded-full hover:bg-white/5 flex-shrink-0"
+            className="spoty-transport-like p-2 text-zinc-400 hover:text-white transition rounded-full hover:bg-white/5 flex-shrink-0"
             aria-label="Like"
           >
             <Heart
@@ -333,9 +283,9 @@ export const MiniPlayer: React.FC = () => {
         </div>
 
         {/* Center: Controls & Timeline Slider */}
-        <div className="flex-1 min-w-0 max-w-2xl flex flex-col items-center justify-center px-1 lg:px-4 py-1">
+        <div className="spoty-transport-center flex-1 min-w-0 max-w-2xl flex flex-col items-center justify-center px-1 lg:px-4 py-1">
           {/* Controls buttons row */}
-          <div className="flex items-center gap-2 lg:gap-4 mb-1 h-8">
+          <div className="spoty-transport-buttons flex items-center gap-2 lg:gap-4 mb-1 h-8">
             <button
               onClick={() => toggleShuffle()}
               className={`p-1 transition rounded-full ${isShuffle ? 'text-[#1DB954]' : 'text-zinc-400 hover:text-white'}`}
@@ -382,7 +332,7 @@ export const MiniPlayer: React.FC = () => {
           </div>
 
           {/* Dynamic Seekbar Slider using selected sliderStyle with inline times */}
-          <div className="w-full flex items-center gap-2">
+          <div className="spoty-transport-timeline w-full flex items-center gap-2">
             <span className="text-[11px] font-medium text-zinc-400 w-8 text-right tabular-nums select-none flex-shrink-0">
               {formatTime(activeTime)}
             </span>
@@ -396,7 +346,7 @@ export const MiniPlayer: React.FC = () => {
         </div>
 
         {/* Right: Volume & Extra Actions */}
-        <div className="flex items-center justify-end gap-0.5 lg:gap-1.5 shrink-0 w-[310px] lg:w-[340px] xl:w-[400px]">
+        <div className="spoty-transport-extras flex items-center justify-end gap-0.5 lg:gap-1.5 shrink-0 w-[310px] lg:w-[340px] xl:w-[400px]">
           {/* Toggle Now Playing Right Sidebar (карточка справа) */}
           <button
             onClick={() => {
@@ -423,14 +373,14 @@ export const MiniPlayer: React.FC = () => {
           <TrackActionsMenu track={currentTrack} />
 
           {/* Inline Desktop Volume Slider */}
-          <div className="w-32 xl:w-40 shrink-0">
+          <div className="spoty-transport-volume w-32 xl:w-40 shrink-0">
             <VolumeControl showPercentage={false} showStepButtons={false} showPresets={false} />
           </div>
 
           {/* Fullscreen Player toggle */}
           <button
             onClick={handleOpenFullscreen}
-            className="p-1 xl:p-2 text-zinc-400 hover:text-white transition rounded-full hover:bg-white/5"
+            className="spoty-transport-expand p-1 xl:p-2 text-zinc-400 hover:text-white transition rounded-full hover:bg-white/5"
             title="Развернуть"
           >
             <Maximize2 size={18} />

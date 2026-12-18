@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AudioLines, Loader2, Pause, Play } from 'lucide-react';
+import { Moon, Flame, CloudRain, PartyPopper, Headphones, Heart, Loader2, Pause, Play } from 'lucide-react';
 import { useTelegram } from '../../hooks/useTelegram';
 import { MOOD_STATIONS, loadMoodTracks, type Mood } from '../../services/moodRadio';
 import { usePlayerStore, type ActiveMixContext } from '../../store/playerStore';
 import { useUserStore } from '../../store/userStore';
 
+const icons = { night: Moon, hype: Flame, sad: CloudRain, party: PartyPopper, focus: Headphones, romance: Heart };
 const contextFor = (mood: Mood) => ({ id: 'mood-radio-' + mood.id, title: mood.title, query: mood.query, type: 'mood_radio' });
 
 export function MoodRadio({ actions }: { actions?: ReactNode }) {
@@ -56,14 +57,16 @@ export function MoodRadio({ actions }: { actions?: ReactNode }) {
 
   return <section className="spoty-mood-radio" aria-label="Радио по настроению">
     <div className="mb-3 flex items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-base font-bold sm:text-lg"><AudioLines size={20} className="text-emerald-300" />Радио по настроению</h2>
+      <h2 className="text-base font-bold sm:text-lg">Радио по настроению</h2>
       {actions}
     </div>
     <div className="spoty-mood-grid">
       {MOOD_STATIONS.map(mood => {
         const playing = isPlaying && active === contextFor(mood).id;
+        const Icon = icons[mood.id];
         return <button key={mood.id} type="button" className="spoty-mood-card" onClick={() => void play(mood)}
           data-mood={mood.id} disabled={Boolean(loading)} aria-pressed={playing} aria-busy={loading === mood.id}>
+          <Icon className="mood-symbol" size={19} aria-hidden />
           <span className="spoty-mood-copy">
             <strong>{mood.title}</strong>
             <small>{loading === mood.id ? 'Подбираем треки…' : mood.idea}</small>

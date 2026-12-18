@@ -137,7 +137,7 @@ export const FullscreenPlayer: React.FC = () => {
     if (isFullscreen) {
       const cleanup = setupBackButton(true, () => {
         setFullscreen(false);
-      });
+      }, 'player');
       return cleanup;
     }
   }, [isFullscreen, setupBackButton, setFullscreen]);
@@ -262,7 +262,7 @@ export const FullscreenPlayer: React.FC = () => {
   return (
     <>
       <div
-        className={`fixed inset-0 z-50 flex flex-col text-white ${wide ? 'p-4 pb-3 pt-3' : 'p-5 pb-4'} select-none animate-slide-up safe-bottom safe-top overflow-y-auto overscroll-contain touch-pan-y no-scrollbar ${canvas && (wide || activeTab === 'player') ? 'spoty-player-with-canvas' : ''} ${
+        className={`spoty-mobile-fullscreen fixed inset-0 z-50 flex flex-col text-white ${wide ? 'p-4 pb-3 pt-3' : 'p-5 pb-4'} select-none animate-slide-up safe-bottom safe-top overflow-y-auto overscroll-contain touch-pan-y no-scrollbar ${canvas && (wide || activeTab === 'player') ? 'spoty-player-with-canvas' : ''} ${
           bgType !== 'none'
             ? 'bg-black/80 backdrop-blur-2xl'
             : 'bg-[#121212]'
@@ -270,29 +270,29 @@ export const FullscreenPlayer: React.FC = () => {
       >
 
         {/* ── Top Header ── */}
-        <div className="flex items-center justify-between flex-shrink-0">
+        <div className="spoty-mobile-player-header flex items-center justify-between flex-shrink-0">
           <button
             onClick={handleClose}
-            className="p-2 -ml-2 text-zinc-300 hover:text-white transition"
-            aria-label="Close player"
+            className="spoty-mobile-player-dismiss p-2 -ml-2 text-zinc-300 hover:text-white transition"
+            aria-label={english ? "Close player" : "Свернуть плеер"}
           >
             <ChevronDown size={28} />
           </button>
 
-          <div className="flex flex-col items-center text-center">
+          <div className="flex min-w-0 flex-col items-center text-center">
             <span className="text-[10px] uppercase font-bold tracking-widest text-zinc-400">
               {english ? 'Playing from' : 'Источник'}
             </span>
-            <span className="text-xs font-semibold text-zinc-200 truncate max-w-[200px]">
+            <span className="text-xs font-semibold text-zinc-200 truncate w-full max-w-[200px]">
               {currentTrack.playback_context?.title || currentTrack.album_title || currentTrack.artist_name}
             </span>
           </div>
 
-          <div className="flex items-center gap-0.5 -mr-2">
+          <div className="spoty-mobile-player-utilities flex items-center gap-0.5 -mr-2">
             {/* Sleep Timer button */}
             <button
               onClick={() => { haptic.impact('light'); setSleepTimerOpen(true); }}
-              className={`p-2 transition rounded-full ${
+              className={`spoty-mobile-overflow-inline p-2 transition rounded-full ${
                 isTimerActive
                   ? 'text-[#1DB954]'
                   : 'text-zinc-400 hover:text-white'
@@ -310,7 +310,7 @@ export const FullscreenPlayer: React.FC = () => {
             {/* Open in browser */}
             <button
               onClick={handleOpenBrowser}
-              className="p-2 text-zinc-400 hover:text-[#1DB954] transition"
+              className="spoty-mobile-overflow-inline p-2 text-zinc-400 hover:text-[#1DB954] transition"
               title="Фоновый режим в браузере"
               aria-label="Open in browser"
             >
@@ -320,7 +320,7 @@ export const FullscreenPlayer: React.FC = () => {
             {/* Share */}
             <button
               onClick={handleShare}
-              className="p-2 text-zinc-400 hover:text-white transition"
+              className="spoty-mobile-overflow-inline p-2 text-zinc-400 hover:text-white transition"
               aria-label="Share"
             >
               <Share2 size={19} />
@@ -334,11 +334,12 @@ export const FullscreenPlayer: React.FC = () => {
                   haptic.impact('light');
                   setShowMoreMenu((prev) => !prev);
                 }}
-                className={`p-2 transition rounded-full ${
+                className={`spoty-mobile-player-more p-2 transition rounded-full ${
                   showMoreMenu ? 'text-[#1DB954] bg-white/10' : 'text-zinc-300 hover:text-white'
                 }`}
                 title="Меню трека"
-                aria-label="More options"
+                aria-label={english ? "More options" : "Меню трека"}
+                aria-expanded={showMoreMenu}
               >
                 <MoreVertical size={20} />
               </button>
@@ -346,8 +347,16 @@ export const FullscreenPlayer: React.FC = () => {
               {showMoreMenu && (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="absolute right-0 top-10 z-50 w-64 max-h-[65dvh] overflow-y-auto bg-[#282828] border border-white/15 rounded-2xl shadow-2xl py-1.5 text-sm text-zinc-200 animate-fade-in backdrop-blur-xl"
+                  className="spoty-mobile-player-menu absolute right-0 top-10 z-50 w-64 max-h-[65dvh] overflow-y-auto bg-[#282828] border border-white/15 rounded-2xl shadow-2xl py-1.5 text-sm text-zinc-200 animate-fade-in backdrop-blur-xl"
                 >
+                  <button type="button" className="spoty-mobile-overflow-entry w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-white/10"
+                    onClick={() => { setShowMoreMenu(false); haptic.impact('light'); setSleepTimerOpen(true); }}>
+                    <Moon size={17} /> {english ? 'Sleep timer' : 'Таймер сна'} {isTimerActive && <span>{formatTime(timeLeft)}</span>}
+                  </button>
+                  <button type="button" className="spoty-mobile-overflow-entry w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-white/10"
+                    onClick={() => { setShowMoreMenu(false); handleOpenBrowser(); }}>
+                    <ExternalLink size={17} /> {english ? 'Open in browser' : 'Открыть в браузере'}
+                  </button>
                   <DislikeButton track={currentTrack} label />
                   {isAutomaticMix(currentTrack.playback_context) && <details className="px-3.5 py-2 text-sm">
                     <summary className="cursor-pointer">{english ? 'Why this track?' : 'Почему этот трек?'}</summary>
@@ -417,7 +426,12 @@ export const FullscreenPlayer: React.FC = () => {
             swipe.current = null;
             const t = e.changedTouches[0];
             if (!start || !t || e.touches.length) return;
+            const dx = start.x - t.clientX;
             const dy = start.y - t.clientY;
+            if (Math.abs(dx) > 64 && Math.abs(dx) > 1.6 * Math.abs(dy)) {
+              if (dx > 0) handleNext(); else handlePrev();
+              return;
+            }
             if (dy > 56 && dy > 1.5 * Math.abs(start.x - t.clientX)) {
               haptic.selection();
               setActiveTab('lyrics');
@@ -472,9 +486,10 @@ export const FullscreenPlayer: React.FC = () => {
         </div>}
 
         {/* ── Lyrics / Player / Similar Tab Bar ── */}
-        {!wide && <div className="flex gap-1 bg-white/6 rounded-xl p-1 mb-3 flex-shrink-0">
+        {!wide && <div className="spoty-mobile-player-tabs flex gap-1 bg-white/6 rounded-xl p-1 mb-3 flex-shrink-0" role="group" aria-label={english ? "Player views" : "Разделы плеера"}>
           <button
             onClick={() => { haptic.selection(); setActiveTab('player'); }}
+            aria-pressed={activeTab === 'player'}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition ${
               activeTab === 'player'
                 ? 'bg-white/15 text-white'
@@ -482,10 +497,11 @@ export const FullscreenPlayer: React.FC = () => {
             }`}
           >
             <Sparkles size={14} />
-            Плеер
+            {english ? "Player" : "Плеер"}
           </button>
           <button
             onClick={() => { haptic.selection(); setActiveTab('lyrics'); }}
+            aria-pressed={activeTab === 'lyrics'}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition ${
               activeTab === 'lyrics'
                 ? 'bg-white/15 text-white'
@@ -493,10 +509,11 @@ export const FullscreenPlayer: React.FC = () => {
             }`}
           >
             <FileText size={14} />
-            Текст
+            {english ? "Lyrics" : "Текст"}
           </button>
           <button
             onClick={() => { haptic.selection(); setActiveTab('similar'); }}
+            aria-pressed={activeTab === 'similar'}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition ${
               activeTab === 'similar'
                 ? 'bg-white/15 text-white'
@@ -504,13 +521,17 @@ export const FullscreenPlayer: React.FC = () => {
             }`}
           >
             <ListMusic size={14} />
-            Похожие
+            {english ? "Similar" : "Похожие"}
+          </button>
+          <button type="button" className="spoty-mobile-queue-tab flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold"
+            aria-expanded={isQueueOpen} aria-haspopup="dialog" onClick={() => setQueueOpen(true)}>
+            <ListMusic size={14} aria-hidden="true" /> {english ? "Queue" : "Очередь"}
           </button>
         </div>}
 
         {/* ── Track Meta & Controls (Player Tab) ── */}
         {(wide || activeTab === 'player') && (
-          <div className={wide ? 'spoty-fullscreen-controls space-y-2.5 flex-none' : 'space-y-2.5 flex-none'}>
+          <div className={wide ? 'spoty-fullscreen-controls space-y-2.5 flex-none' : 'spoty-mobile-player-controls space-y-2.5 flex-none'}>
             {/* Title & Like */}
             <div className={`grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3 ${
               titleAlign === 'center' ? 'text-center' : titleAlign === 'right' ? 'text-right' : 'text-left'
@@ -540,7 +561,8 @@ export const FullscreenPlayer: React.FC = () => {
               <button
                 onClick={handleLike}
                 className="w-11 h-11 flex items-center justify-center rounded-full text-zinc-300 hover:text-white hover:bg-white/10 transition"
-                aria-label="Like track"
+                aria-label={english ? "Like track" : "Нравится"}
+                aria-pressed={isLiked}
               >
                 <Heart
                   size={22}
@@ -556,11 +578,12 @@ export const FullscreenPlayer: React.FC = () => {
             <ProgressBar />
 
             {/* Playback Controls */}
-            <div className="flex items-center justify-between pt-1">
+            <div className="spoty-mobile-player-transport flex items-center justify-between pt-1">
               <button
                 onClick={handleShuffle}
                 className={`p-2 transition relative ${isShuffle ? 'text-[#1DB954]' : 'text-zinc-400 hover:text-white'}`}
-                aria-label="Shuffle"
+                aria-label={english ? "Shuffle" : "Перемешать"}
+                aria-pressed={isShuffle}
               >
                 <Shuffle size={22} />
                 {isShuffle && (
@@ -571,7 +594,7 @@ export const FullscreenPlayer: React.FC = () => {
               <button
                 onClick={handlePrev}
                 className="p-2 text-zinc-200 hover:text-white transition active:scale-95"
-                aria-label="Previous"
+                aria-label={english ? "Previous track" : "Предыдущий трек"}
               >
                 <SkipBack size={30} className="fill-current" />
               </button>
@@ -579,7 +602,7 @@ export const FullscreenPlayer: React.FC = () => {
               <button
                 onClick={handlePlayToggle}
                 className="w-16 h-16 rounded-full bg-white text-black flex items-center justify-center shadow-xl hover:scale-105 active:scale-95 transition"
-                aria-label="Play/Pause"
+                aria-label={isPlaying ? (english ? "Pause" : "Пауза") : (english ? "Play" : "Воспроизвести")}
               >
                 {isPlaying ? (
                   <Pause size={30} className="fill-black" />
@@ -591,7 +614,7 @@ export const FullscreenPlayer: React.FC = () => {
               <button
                 onClick={handleNext}
                 className="p-2 text-zinc-200 hover:text-white transition active:scale-95"
-                aria-label="Next"
+                aria-label={english ? "Next track" : "Следующий трек"}
               >
                 <SkipForward size={30} className="fill-current" />
               </button>
@@ -599,7 +622,8 @@ export const FullscreenPlayer: React.FC = () => {
               <button
                 onClick={handleRepeat}
                 className={`p-2 transition relative ${repeatMode !== 'off' ? 'text-[#1DB954]' : 'text-zinc-400 hover:text-white'}`}
-                aria-label="Repeat"
+                aria-label={english ? "Repeat" : "Повтор"}
+                aria-pressed={repeatMode !== "off"}
               >
                 {repeatMode === 'one' ? <Repeat1 size={22} /> : <Repeat size={22} />}
                 {repeatMode !== 'off' && (
@@ -614,8 +638,8 @@ export const FullscreenPlayer: React.FC = () => {
             </div>
 
             {/* Bottom bar */}
-            <div className="flex items-center justify-between pt-1 text-xs text-zinc-400">
-              <div className="flex items-center gap-1.5 font-medium">
+            <div className="spoty-mobile-player-footer flex items-center justify-between pt-1 text-xs text-zinc-400">
+              <div className="spoty-mobile-player-brand flex items-center gap-1.5 font-medium">
                 <Sparkles size={14} className="text-[#1DB954]" />
                 <span>Spoty</span>
               </div>
@@ -633,7 +657,7 @@ export const FullscreenPlayer: React.FC = () => {
 
                 <button
                   onClick={() => setQueueOpen(true)}
-                  className="p-2 text-zinc-400 hover:text-white transition flex items-center gap-1.5"
+                  className="spoty-mobile-queue-inline p-2 text-zinc-400 hover:text-white transition flex items-center gap-1.5"
                   aria-label="Queue"
                 >
                   <ListMusic size={20} />
@@ -731,7 +755,7 @@ export const FullscreenPlayer: React.FC = () => {
                         showToast('Добавлено в очередь');
                         haptic.selection();
                       }}
-                      className="p-1.5 text-zinc-500 hover:text-white transition opacity-0 group-hover:opacity-100 flex-shrink-0"
+                      className="spoty-mobile-similar-queue p-1.5 text-zinc-500 hover:text-white transition opacity-0 group-hover:opacity-100 flex-shrink-0"
                       title="В очередь"
                     >
                       <ListMusic size={16} />

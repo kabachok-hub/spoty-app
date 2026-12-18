@@ -1,6 +1,7 @@
 package app.spoty.mobile
 
 import android.Manifest
+import android.app.AlertDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import android.content.ComponentName
@@ -43,6 +44,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        routeWebBridgeStartup(
+            hasBridge = { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) },
+            openPlayer = ::openWebPlayer,
+            showUpdate = ::showWebViewUpdate,
+        )
+    }
+
+    private fun showWebViewUpdate() {
+        AlertDialog.Builder(this)
+            .setTitle("Для Spoty нужен обновлённый WebView")
+            .setMessage("Обновите Android System WebView или Chrome через магазин приложений, затем нажмите «Повторить».")
+            .setPositiveButton("Повторить") { _, _ -> recreate() }
+            .setNegativeButton("Закрыть") { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
+    }
+
+    private fun openWebPlayer() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 web.evaluateJavascript("!window.dispatchEvent(new Event('spoty-back',{cancelable:true}))") { handled ->
@@ -109,7 +128,6 @@ class MainActivity : ComponentActivity() {
                 catch (_: Exception) { files = null; callback.onReceiveValue(null); false }
             }
         }
-        check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) { "Update Android System WebView" }
         WebViewCompat.addWebMessageListener(web, "SpotyAndroid", setOf("https://appassets.androidplatform.net")) { _, message, source, mainFrame, reply ->
             if (!mainFrame || source.toString().trimEnd('/') != "https://appassets.androidplatform.net") return@addWebMessageListener
             val raw = message.data ?: return@addWebMessageListener
@@ -182,10 +200,12 @@ class MainActivity : ComponentActivity() {
     private fun visibility(hidden: Boolean) {
         try { stream?.postMessage(JSONObject().put("event", "visibility").put("hidden", hidden).toString()) } catch (_: Exception) { }
     }
-    override fun onPause() { visibility(true); web.onPause(); super.onPause() }
-    override fun onResume() { super.onResume(); web.onResume(); visibility(false) }
+    override fun onPause() { if (::web.isInitialized) { visibility(true); web.onPause() }; super.onPause() }
+    override fun onResume() { super.onResume(); if (::web.isInitialized) { web.onResume(); visibility(false) } }
     override fun onDestroy() {
-        alive = false; PlaybackService.instance?.observer = null; stream = null
+        alive = false
+        if (!::web.isInitialized) { super.onDestroy(); return }
+        PlaybackService.instance?.observer = null; stream = null
         connection?.let(MediaController::releaseFuture); connection = null
         files?.onReceiveValue(null); web.destroy(); super.onDestroy()
     }

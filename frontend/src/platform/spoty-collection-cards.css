@@ -1,0 +1,93 @@
+/* Collection affordances only: original local artwork and the current user's accent. */
+.spoty-genre-palette { min-width: 0; container: genre-palette / inline-size; }
+.spoty-genre-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.spoty-discovery .spoty-genre-tile {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  min-height: clamp(86px, 13cqw, 116px);
+  padding: clamp(10px, 1.65cqw, 16px);
+  border: 1px solid #ffffff24;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #1d1e22 12%, var(--genre-paper));
+  color: #f7f6f7;
+  text-align: start;
+  font-size: clamp(13px, 2cqw, 17px);
+  font-weight: 720;
+  line-height: 1.2;
+}
+.spoty-genre-tile>span {
+  z-index: 1;
+  max-width: 74%;
+  text-shadow: 0 1px 5px #111217, 0 1px 10px #111217;
+  overflow-wrap: anywhere;
+}
+.spoty-genre-tile .spoty-genre-art {
+  position: absolute;
+  width: clamp(64px, 49%, 116px);
+  height: auto;
+  inset: 5px 3px auto auto;
+  color: var(--genre-ink);
+  opacity: .8;
+  pointer-events: none;
+}
+.spoty-discovery .spoty-genre-tile:hover { border-color: var(--genre-ink); }
+.spoty-discovery .spoty-genre-tile:focus-visible { outline: 2px solid #f4f4f7; outline-offset: -2px; }
+@container genre-palette (min-width: 550px) {
+  .spoty-genre-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+}
+@container genre-palette (max-width: 248px) {
+  .spoty-genre-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.spoty-ui .spoty-liked-shortcut {
+  --liked-accent: var(--accent-color, #1db954);
+  min-height: 48px;
+}
+/* This is collection artwork, not an accent-tinted control: grayscale themes
+   must not turn it into the same placeholder as an ordinary playlist. */
+.spoty-ui .spoty-liked-shortcut .spoty-liked-art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 9px;
+  background: #12664e;
+  border: 1px solid #48977f;
+  color: #fff;
+}
+.spoty-ui .spoty-home .spoty-liked-shortcut .spoty-liked-art--shelf {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.spoty-ui .spoty-liked-art--shelf svg {
+  width: clamp(32px, 33%, 48px);
+  height: auto;
+}
+.spoty-ui .desktop-library .spoty-liked-shortcut .spoty-liked-art {
+  width: 42px;
+  height: 42px;
+}
+.spoty-ui.native-desktop .desktop-library .spoty-liked-shortcut .spoty-liked-art {
+  width: 36px;
+  height: 36px;
+}
+.spoty-ui .spoty-liked-shortcut:not([aria-current=page]):hover { background-color: #292b30; }
+.spoty-ui .spoty-liked-shortcut:is(:hover,[aria-current=page]) .spoty-liked-art {
+  background: #18775b;
+  border-color: #65b79b;
+}
+.spoty-ui .spoty-liked-shortcut[aria-current=page],
+.spoty-ui .desktop-library button.spoty-liked-shortcut[aria-current=page] {
+  background: color-mix(in srgb, var(--liked-accent) 13%, #222327);
+  box-shadow: inset 3px 0 color-mix(in srgb, var(--liked-accent) 78%, #c3c4ca);
+}
+.spoty-ui .spoty-liked-shortcut:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--liked-accent) 38%, #f5f5f6);
+  outline-offset: -2px;
+}

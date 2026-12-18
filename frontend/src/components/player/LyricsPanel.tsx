@@ -189,19 +189,19 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                     opacity: isActive ? 1 : opacity,
                     transform: isActive ? 'scale(1.04) translateX(4px)' : 'scale(1) translateX(0px)',
                     transition: 'opacity 600ms cubic-bezier(0.4, 0, 0.2, 1), transform 500ms cubic-bezier(0.4, 0, 0.2, 1), color 500ms ease, text-shadow 500ms ease',
-                    textShadow: isActive ? '0 0 20px rgba(29,185,84,0.4)' : 'none',
+                    textShadow: isActive ? '0 2px 12px rgba(0,0,0,.32)' : 'none',
                     color: isActive ? '#ffffff' : isPast ? '#d4d4d8' : '#e4e4e7',
                     fontSize: '1.1rem',
                     fontWeight: isActive ? 700 : isPast ? 400 : 500,
                     lineHeight: '1.5',
                     cursor: 'pointer',
                     textAlign: 'left',
-                    borderLeft: isActive ? '2px solid #1DB954' : '2px solid transparent',
+                    borderLeft: isActive ? '2px solid var(--accent-color,#1DB954)' : '2px solid transparent',
                     paddingLeft: '10px',
                     borderRadius: '6px',
                     paddingTop: '2px',
                     paddingBottom: '2px',
-                    background: isActive ? 'rgba(29,185,84,0.07)' : 'transparent',
+                    background: isActive ? 'color-mix(in srgb,var(--accent-color,#1DB954) 10%,transparent)' : 'transparent',
                   }}
                 >
                   {line.text}

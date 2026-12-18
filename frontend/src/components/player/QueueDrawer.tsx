@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Trash2, Play, Sparkles } from 'lucide-react';
+import { ArrowUpToLine, X, Trash2, Sparkles } from 'lucide-react';
 import { usePlayerStore } from '../../store/playerStore';
 import { useTelegram } from '../../hooks/useTelegram';
 
@@ -15,7 +15,22 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
   const activeMix = usePlayerStore((state) => state.activeMix);
   const removeFromQueue = usePlayerStore((state) => state.removeFromQueue);
   const setQueue = usePlayerStore((state) => state.setQueue);
-  const { haptic } = useTelegram();
+  const { haptic, setupBackButton } = useTelegram();
+  const closeRef = React.useRef<HTMLButtonElement>(null);
+  const drawerRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const previouslyFocused = document.activeElement;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
+    };
+  }, [isOpen]);
+  React.useEffect(() => {
+    if (isOpen) return setupBackButton(true, onClose, 'queue');
+  }, [isOpen, onClose, setupBackButton]);
 
   if (!isOpen) return null;
 
@@ -28,13 +43,24 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
       className="fixed inset-0 z-[60] flex flex-col justify-end bg-black/70 backdrop-blur-sm animate-fade-in"
     >
       <div
+        ref={drawerRef}
         onClick={(e) => e.stopPropagation()}
-        className="h-[75vh] w-full bg-[#1e1e1e] border-t border-white/10 rounded-t-3xl flex flex-col p-5 animate-slide-up text-white"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+          if (e.key !== 'Tab') return;
+          const controls = Array.from(drawerRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []);
+          const first = controls[0], last = controls[controls.length - 1];
+          if (e.shiftKey && document.activeElement === first && last) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last && first) { e.preventDefault(); first.focus(); }
+        }}
+        className="spoty-queue h-[75vh] w-full bg-[#1e1e1e] border-t border-white/10 rounded-t-3xl flex flex-col p-5 animate-slide-up text-white"
       >
         {/* Drawer Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-white/10">
+        <div className="spoty-mobile-queue-header flex items-center justify-between pb-4 border-b border-white/10">
           <h2 className="text-lg font-bold">Очередь</h2>
           <button
+            ref={closeRef}
+            type="button"
             onClick={onClose}
             aria-label="Закрыть очередь"
             className="p-1 rounded-full text-zinc-400 hover:text-white"
@@ -44,7 +70,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
         </div>
 
         {/* Queue List Content */}
-        <div className="flex-1 overflow-y-auto pt-4 space-y-6">
+        <div className="spoty-mobile-queue-list flex-1 min-h-0 overflow-y-auto pt-4 space-y-6">
           {/* Now Playing */}
           {currentTrack && (
             <div>
@@ -108,12 +134,13 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
                       key={`${track.id}-${absoluteIndex}`}
                       className="group flex items-center justify-between p-2 rounded-lg hover:bg-white/5 transition"
                     >
-                      <div
+                      <button type="button"
                         onClick={() => {
                           haptic.impact('light');
                           setQueue(queue, absoluteIndex, activeMix);
                         }}
-                        className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                        className="spoty-mobile-queue-track flex items-center gap-3 min-w-0 flex-1 cursor-pointer text-left"
+                        aria-label={`Воспроизвести: ${track.title}`}
                       >
                         <img
                           src={track.cover_url || '/placeholder.png'}
@@ -128,15 +155,20 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
                             {track.artist_name}
                           </div>
                         </div>
-                      </div>
+                      </button>
 
+                      {idx > 0 && <button className="queue-control" aria-label={`Играть следующей: ${track.title}`} title="Играть следующей"
+                        onClick={() => { haptic.selection(); usePlayerStore.getState().moveNext(absoluteIndex); }}>
+                        <ArrowUpToLine size={17} />
+                      </button>}
                       <button
                         onClick={() => {
                           haptic.notification('warning');
                           removeFromQueue(absoluteIndex);
                         }}
-                        className="p-2 text-zinc-500 hover:text-red-400 transition"
+                        className="queue-control hover:text-red-400 transition"
                         title="Убрать из очереди"
+                        aria-label={`Убрать из очереди: ${track.title}`}
                       >
                         <Trash2 size={16} />
                       </button>

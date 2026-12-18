@@ -150,12 +150,13 @@ export const useUserStore = create<UserState>((set, get) => ({
       ]);
     } catch (error) {
       if (request !== initialization) return;
-      console.error('Failed to init user data:', error);
+      const guest = (error as { code?: string })?.code === 'GUEST';
+      if (!guest) console.error('Failed to init user data:', error);
       if (!authenticated) {
         const status = (error as { response?: { status?: number } })?.response?.status;
         syncHiddenTracks([]);
         loadMutedArtists(0);
-        set({ user: null, mutedArtists: [], dislikes: [], authStatus: status === 401 || status === 403 ? 'ready' : 'error' });
+        set({ user: null, mutedArtists: [], dislikes: [], authStatus: guest || status === 401 || status === 403 ? 'ready' : 'error' });
       }
     } finally {
       if (request === initialization) set({ isLoading: false });

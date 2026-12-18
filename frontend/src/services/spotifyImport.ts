@@ -5,6 +5,8 @@ import type { Album, Artist, Track } from '../api/types';
 type Reference = { name: string; artist: string; album: string; id: string };
 type Collection = { name: string; key: string; description: string; tracks: Reference[] };
 export type SpotifyLibrary = { artists: Reference[]; tracks: Reference[]; albums: Reference[]; playlists: Collection[] };
+export type ImportSource = 'spotify' | 'yandex';
+type ImportOptions = { source?: ImportSource; dryRun?: boolean };
 export type SpotifyImportFailure = { label: string; kind: 'artist' | 'track' | 'album' | 'playlist'; spotifyId: string };
 type Row = Record<string, unknown>;
 
@@ -57,6 +59,22 @@ export function parseSpotifyLibrary(files: unknown[]): SpotifyLibrary {
     }
   }
   return library;
+}
+
+export function countUnsupportedSpotifyRows(files: unknown[]) {
+  return files.reduce<number>((total, file) => {
+    const data = row(file);
+    for (const key of ['episodes', 'shows', 'podcasts', 'audiobooks']) total += items(data[key]).length;
+    for (const [field, type] of [['artists','artist'],['tracks','track'],['albums','album']] as const) {
+      total += items(data[field]).filter(value => !reference(value, type)).length;
+    }
+    for (const value of items(data.playlists)) {
+      const playlist = row(value);
+      if (!string(playlist.name)) total++;
+      else total += items(playlist.items).filter(item => !reference(row(item).track, 'track')).length;
+    }
+    return total;
+  }, 0);
 }
 
 const identity = (entry: Reference) => entry.id || [entry.name, entry.artist, entry.album].map(normalized).join('|');
@@ -138,16 +156,18 @@ async function findAlbum(entry: Reference): Promise<Album | undefined> {
   return singleMatch(albums.filter(album => same(album.title, entry.name) && same(album.artist_name, entry.artist)));
 }
 
-async function importMarker(key: string) {
+async function importMarker(key: string, origin: ImportSource) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-  return 'Импорт Spotify · ' + Array.from(new Uint8Array(digest).slice(0, 8), byte => byte.toString(16).padStart(2, '0')).join('');
+  return (origin === 'spotify' ? 'Импорт Spotify · ' : 'Импорт Яндекс Музыки · ') + Array.from(new Uint8Array(digest).slice(0, 8), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 let importRunning = false;
 
 class CatalogueTemporarilyUnavailable extends Error {
-  constructor() {
-    super('Каталог временно недоступен. Уже перенесённое сохранено. Нажми «Повторить импорт», когда каталог снова заработает.');
+  constructor(dryRun: boolean) {
+    super(dryRun
+      ? 'Каталог временно недоступен. В медиатеке ничего не изменилось. Повтори проверку позже.'
+      : 'Каталог временно недоступен. Уже перенесённое сохранено. Повтори импорт, когда каталог снова заработает.');
   }
 }
 
@@ -159,32 +179,36 @@ function isTemporaryFailure(error: unknown) {
 }
 
 export async function importSpotifyLibrary(library: SpotifyLibrary, owner: number,
-  currentOwner: () => number | undefined, onProgress: (message: string) => void) {
+  currentOwner: () => number | undefined, onProgress: (message: string) => void, options: ImportOptions = {}) {
   if (importRunning) throw new Error('Импорт уже выполняется.');
   importRunning = true;
   try {
-    return await copyLibrary(library, owner, currentOwner, onProgress);
+    return await copyLibrary(library, owner, currentOwner, onProgress, options);
   } finally {
     importRunning = false;
   }
 }
 
 async function copyLibrary(library: SpotifyLibrary, owner: number,
-  currentOwner: () => number | undefined, onProgress: (message: string) => void) {
+  currentOwner: () => number | undefined, onProgress: (message: string) => void,
+  { source = 'spotify', dryRun = false }: ImportOptions) {
+  const checkAccount = () => {
+    if (currentOwner() !== owner) throw new Error('Аккаунт Spoty сменился. Импорт остановлен.');
+  };
+  checkAccount();
   const [followed, favorites, playlists] = await Promise.all([
     api.getMyFollowing(), api.getMyFavorites(), api.getMyPlaylists(),
   ]);
+  checkAccount();
   const followingIds = new Set(followed.map(artist => artist.id));
   const favoriteIds = new Set(favorites.map(track => track.id));
   const failures: SpotifyImportFailure[] = [];
-  const result = { artists: 0, tracks: 0, playlists: 0, albums: 0, failures };
+  const existing = { artists: 0, tracks: 0, playlists: 0, albums: 0 };
+  const result = { artists: 0, tracks: 0, playlists: 0, albums: 0, existing, failures };
   const trackCache = new Map<string, Track | undefined>();
   const artistsByName = new Map<string, Artist | undefined>();
   const albumsByArtist = new Map<string, Album[]>();
   let recent: Track[] | undefined;
-  const checkAccount = () => {
-    if (currentOwner() !== owner) throw new Error('Аккаунт Spoty сменился. Импорт остановлен.');
-  };
   const attempt = async (kind: SpotifyImportFailure['kind'], label: string, spotifyId: string, action: () => Promise<void>) => {
     checkAccount();
     onProgress(`Обрабатываем «${label}»…`);
@@ -201,7 +225,7 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
         return await query();
       } catch (error) {
         if (!isTemporaryFailure(error)) throw error;
-        if (!mayRetry) throw new CatalogueTemporarilyUnavailable();
+        if (!mayRetry) throw new CatalogueTemporarilyUnavailable(dryRun);
         const retryAfter = isAxiosError(error) ? Number(error.response?.headers['retry-after']) : NaN;
         const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 30) : 3;
         onProgress('Каталог временно недоступен. Повторяем запрос…');
@@ -234,18 +258,21 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
     if (!trackCache.has(key)) trackCache.set(key, await queryCatalogue(() => findTrack(entry, findReleases, findRecent)));
     return trackCache.get(key);
   };
-  const saveCollection = async (name: string, key: string, description: string, tracks: Track[]) => {
+  const saveCollection = async (name: string, key: string, description: string, tracks: Track[], kind: 'playlists' | 'albums') => {
     checkAccount();
-    const marker = await importMarker(key);
+    const marker = await importMarker(key, source);
     checkAccount();
     let playlist = playlists.find(item => item.description?.split('\n', 1)[0] === marker && item.is_owner !== false);
+    if (playlist) existing[kind]++;
+    if (dryRun) return;
     if (!playlist) {
       playlist = await api.createPlaylist(name.slice(0, 200), `${marker}\n${description}`.trim().slice(0, 500), false);
       playlists.push({ ...playlist, description: marker });
     }
-    for (let offset = 0; offset < tracks.length; offset += 100) {
+    const uniqueTracks = [...new Map(tracks.map(track => [track.id, track])).values()];
+    for (let offset = 0; offset < uniqueTracks.length; offset += 100) {
       checkAccount();
-      await api.addBatchTracksToPlaylist(playlist.id, tracks.slice(offset, offset + 100));
+      await api.addBatchTracksToPlaylist(playlist.id, uniqueTracks.slice(offset, offset + 100));
     }
   };
 
@@ -253,34 +280,36 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
     const artist = await queryCatalogue(() => resolveArtist(entry));
     if (!artist) throw new Error('Artist unavailable or ambiguous');
     checkAccount();
-    if (!followingIds.has(artist.id)) {
-      await api.followArtist(artist.id);
+    if (followingIds.has(artist.id)) existing.artists++;
+    else {
+      if (!dryRun) await api.followArtist(artist.id);
       followingIds.add(artist.id);
     }
     result.artists++;
   });
   for (const entry of unique(library.tracks)) await attempt('track', entry.name || entry.id, entry.id, async () => {
     const saved = singleMatch(favorites.filter(track => trackMatches(track, entry)
-      && (track.album_title ? releaseKey(track.album_title) === releaseKey(entry.album)
-        : Boolean(entry.album && releaseKey(entry.album) === releaseKey(entry.name)))));
+      && (!entry.album || (track.album_title ? releaseKey(track.album_title) === releaseKey(entry.album)
+        : releaseKey(entry.album) === releaseKey(entry.name)))));
     const track = saved || await resolveTrack(entry);
     if (!track) throw new Error('Track unavailable');
     checkAccount();
-    if (!favoriteIds.has(track.id)) {
-      await api.addFavorite(track);
+    if (favoriteIds.has(track.id)) existing.tracks++;
+    else {
+      if (!dryRun) await api.addFavorite(track);
       favoriteIds.add(track.id);
     }
     result.tracks++;
   });
   for (const entry of library.playlists) await attempt('playlist', entry.name, entry.key, async () => {
     const tracks: Track[] = [];
-    for (const reference of entry.tracks) await attempt('track', `${entry.name} · ${reference.name || reference.id}`, reference.id, async () => {
+    for (const reference of unique(entry.tracks)) await attempt('track', `${entry.name} · ${reference.name || reference.id}`, reference.id, async () => {
       const track = await resolveTrack(reference);
       if (!track) throw new Error('Track unavailable');
       tracks.push(track);
     });
     if (entry.tracks.length && !tracks.length) throw new Error('No matched tracks');
-    await saveCollection(entry.name, 'playlist:' + entry.key, entry.description, tracks);
+    await saveCollection(entry.name, 'playlist:' + entry.key, entry.description, tracks, 'playlists');
     result.playlists++;
   });
   for (const entry of unique(library.albums)) await attempt('album', entry.name || entry.id, entry.id, async () => {
@@ -288,7 +317,7 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
     if (!album) throw new Error('Album unavailable or ambiguous');
     const details = await queryCatalogue(() => api.getAlbum(album.id));
     if (!details.tracks?.length) throw new Error('Album has no tracks');
-    await saveCollection(album.title, 'album:' + identity(entry), album.artist_name, details.tracks);
+    await saveCollection(album.title, 'album:' + identity(entry), album.artist_name, details.tracks, 'albums');
     result.albums++;
   });
   return result;

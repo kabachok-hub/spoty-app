@@ -8,7 +8,7 @@ import { isHostHidden } from './nativeBridge';
 
 const prepared = new Map<string, number>();
 let budget = { started: 0, count: 0 };
-let nextMixSlot = 0;
+const mixStarts = new Map<string, number>();
 
 export function canWarm() {
   const connection = (navigator as any).connection;
@@ -36,15 +36,22 @@ export function warmVisibleTracks(tracks: Track[]) {
 export async function warmMixStart(mix: { id: string; query?: string }) {
   const owner = useUserStore.getState().user?.telegram_id;
   const now = Date.now();
-  if (!owner || owner === 999999999 || !mix.query || !canWarm() || now < nextMixSlot) return;
-  nextMixSlot = now + 15000;
+  if (!owner || owner === 999999999 || !mix.query || !canWarm()) return;
+  const key = JSON.stringify([owner, mix.id, mix.query]);
+  for (const [id, started] of mixStarts) {
+    if (now - started >= 45000) mixStarts.delete(id);
+  }
+  if (mixStarts.has(key) || mixStarts.size >= 4) return;
+  const player = usePlayerStore.getState();
+  if (player.isPlaying && player.currentTime < 3) return;
+  mixStarts.set(key, now);
   const intent = usePlayerStore.getState().playbackIntent;
   try {
     const tracks = await api.getMixTracks(mix.query, 50, false, mix.id);
     if (owner === useUserStore.getState().user?.telegram_id && intent === usePlayerStore.getState().playbackIntent) {
       warmVisibleTracks(tracks.slice(0, 1));
     }
-  } catch { /* Preload failures do not affect playback. */ }
+  } catch { mixStarts.delete(key); }
 }
 /** Prepare likely first selections without competing with an audio startup. */
 export function useBrowseWarmup(tracks: Track[], tab: 'home' | 'search', enabled = true) {

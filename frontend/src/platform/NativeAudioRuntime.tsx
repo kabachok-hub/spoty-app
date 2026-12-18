@@ -14,7 +14,7 @@ export function reconcileNativeQueue(previous: Entry[], queue: Track[]): Entry[]
       || previous.find(e => !used.has(e.occurrenceId) && e.track.id === track.id);
     const occurrenceId = found?.occurrenceId || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     used.add(occurrenceId);
-    return { occurrenceId, track, url: api.getStreamUrl(track.id, `${track.artist_name} - ${track.title}`, track.duration) };
+    return { occurrenceId, track, url: api.getStreamUrl(track.id, `${track.artist_name} - ${track.title}`, track.duration, undefined, true) };
   });
 }
 

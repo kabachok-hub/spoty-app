@@ -36,6 +36,7 @@ import { ChartsPage } from './pages/ChartsPage';
 import { MixItem } from './components/cards/MixCard';
 
 import { useNavigationStore, ViewState } from './store/navigationStore';
+import { usePlaybackPosition } from './hooks/usePlaybackPosition';
 import { useCustomizationTheme } from './hooks/useCustomizationTheme';
 import { LiveBackground } from './components/layout/LiveBackground';
 
@@ -65,6 +66,7 @@ export const App: React.FC = () => {
 
   const initUser = useUserStore((state) => state.initUser);
   const user = useUserStore((state) => state.user);
+  usePlaybackPosition(user?.telegram_id);
   const theme = useSettingsStore((state) => state.theme);
   const t = useSettingsStore((state) => state.t);
   const isAdminOpen = useSettingsStore((state) => state.isAdminOpen);

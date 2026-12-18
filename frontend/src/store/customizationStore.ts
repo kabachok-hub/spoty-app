@@ -310,6 +310,8 @@ export const VIDEO_PRESETS: VideoPreset[] = [
 interface CustomizationState {
   // Theme & Color
   theme: ThemeId;
+  accentOverride: string;
+  setAccentOverride: (value: string) => void;
   adaptiveAccent: string;
   adaptiveGlow: string;
   coverFilter: CoverFilter;
@@ -442,6 +444,14 @@ export const useCustomizationStore = create<CustomizationState>((set, get) => {
   return {
     lastSyncedAt: 0,
     theme: saved.theme || 'neutral',
+    accentOverride: (() => {
+      try { return localStorage.getItem('spoty:accent') || ''; } catch { return ''; }
+    })(),
+    setAccentOverride: value => {
+      if (value && !/^#[a-f0-9]{6}$/i.test(value)) return;
+      set({accentOverride:value});
+      try { localStorage.setItem('spoty:accent',value); } catch { /* session only */ }
+    },
     adaptiveAccent: '#1DB954',
     adaptiveGlow: 'rgba(29, 185, 84, 0.35)',
     coverFilter: saved.coverFilter || 'none',

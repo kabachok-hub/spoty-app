@@ -1,7 +1,8 @@
 import { SoundOptions } from './SoundOptions';
 import { CanvasSettings } from './CanvasSettings';
 import { GeneralSettings } from './GeneralSettings';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
+import '../../platform/spoty-settings-design.css';
 import {
   X,
   Globe,
@@ -75,18 +76,21 @@ const CustomSlider: React.FC<{
   unit?: string;
   onChange: (val: number) => void;
 }> = ({ label, value, min, max, step = 1, unit = '', onChange }) => {
+  const inputId = useId();
   const percent = Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-center text-xs font-semibold text-zinc-300">
-        <span>{label}</span>
-        <span className="font-mono text-white bg-white/10 border border-white/10 px-2 py-0.5 rounded-md text-[11px] font-bold shadow-sm">
+        <label htmlFor={inputId}>{label}</label>
+        <span className="spoty-settings-value text-[11px] font-bold" aria-hidden="true">
           {value}{unit}
         </span>
       </div>
       <div className="relative flex items-center h-6">
         <input
+          id={inputId}
           type="range"
+          aria-valuetext={`${value}${unit}`}
           min={min}
           max={max}
           step={step}
@@ -114,6 +118,8 @@ export const SettingsModal: React.FC = () => {
 
   // Customization Store State
   const theme = useCustomizationStore((state) => state.theme);
+  const accentOverride = useCustomizationStore(state => state.accentOverride);
+  const setAccentOverride = useCustomizationStore(state => state.setAccentOverride);
   const setTheme = useCustomizationStore((state) => state.setTheme);
   const coverFilter = useCustomizationStore((state) => state.coverFilter);
   const setCoverFilter = useCustomizationStore((state) => state.setCoverFilter);
@@ -202,9 +208,20 @@ export const SettingsModal: React.FC = () => {
     }
   };
 
+
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const settingsPanelRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const selectTab = (tab: SettingsTab) => {
+    haptic.selection();
+    setActiveTab(tab);
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  };
   useEffect(() => {
-    const showUpdates = () => setActiveTab('general');
+    const showUpdates = () => {
+      setActiveTab('general');
+      if (contentRef.current) contentRef.current.scrollTop = 0;
+    };
     window.addEventListener('spoty-open-updates', showUpdates);
     return () => window.removeEventListener('spoty-open-updates', showUpdates);
   }, []);
@@ -449,27 +466,46 @@ export const SettingsModal: React.FC = () => {
     if (isOpen) {
       const cleanup = setupBackButton(true, () => {
         haptic.impact('light');
-        setOpen(false);
-      });
+        if (isEqModalOpen) setIsEqModalOpen(false);
+        else setOpen(false);
+      }, 'settings');
       return cleanup;
     }
-  }, [isOpen, setupBackButton, setOpen, haptic]);
+  }, [isOpen, isEqModalOpen, setupBackButton, setOpen, haptic.impact]);
 
   useEffect(() => {
     if (!isOpen) return;
     const previous = document.activeElement as HTMLElement | null;
-    const dialog = document.querySelector<HTMLElement>('.spoty-settings-panel');
-    const controls = () => Array.from(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled),select,input,a[href]') || []).filter(e => e.getClientRects().length > 0);
-    controls()[0]?.focus();
+    settingsPanelRef.current?.querySelector<HTMLButtonElement>('.spoty-settings-header button')?.focus();
+    return () => { if (previous?.isConnected) previous.focus(); };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const keyboard = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { if (isEqModalOpen) setIsEqModalOpen(false); else setOpen(false); event.stopPropagation(); }
+      if (event.defaultPrevented) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (isEqModalOpen) setIsEqModalOpen(false);
+        else setOpen(false);
+        return;
+      }
+      // EqualizerModal owns focus/Tab until it closes; don't refocus the parent.
       if (event.key !== 'Tab' || isEqModalOpen) return;
-      const list = controls(), first = list[0], last = list[list.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      const panel = settingsPanelRef.current;
+      const list = Array.from(panel?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled),select:not(:disabled),input:not(:disabled),a[href]'
+      ) || []).filter(control => control.tabIndex >= 0 && control.getClientRects().length > 0);
+      const first = list[0], last = list[list.length - 1];
+      if (!panel?.contains(document.activeElement) ||
+          (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     };
     document.addEventListener('keydown', keyboard);
-    return () => { document.removeEventListener('keydown', keyboard); previous?.focus(); };
+    return () => { document.removeEventListener('keydown', keyboard); };
   }, [isOpen, isEqModalOpen, setOpen]);
 
   if (!isOpen) return null;
@@ -492,12 +528,13 @@ export const SettingsModal: React.FC = () => {
 
   const tabsConfig = [
     { id: 'general' as SettingsTab, label: 'Основные', icon: Sliders, description: 'Аккаунт, язык и обновления' },
-    { id: 'appearance' as SettingsTab, label: 'Внешний вид', description: 'Темы, эффекты и нагрузка на систему', icon: Palette },
-    { id: 'background' as SettingsTab, label: 'Фон и прозрачность', description: 'Обои, видео и стеклянные поверхности', icon: Layers },
+    { id: 'appearance' as SettingsTab, label: 'Внешний вид', description: 'Темы, акцент и нагрузка на устройство', icon: Palette },
+    { id: 'background' as SettingsTab, label: 'Фон', heading: 'Фон и прозрачность', description: 'Обои, видео и прозрачность панелей', icon: Layers },
     { id: 'player' as SettingsTab, label: 'Плеер', description: 'Обложки и элементы управления', icon: Disc },
     { id: 'tabs' as SettingsTab, label: 'Навигация', description: 'Расположение и стиль вкладок', icon: Layout },
-    { id: 'audio' as SettingsTab, label: 'Звук', description: 'Эквалайзер и переходы между треками', icon: Sliders },
+    { id: 'audio' as SettingsTab, label: 'Звук', description: 'Эквалайзер, громкость и переходы между треками', icon: SlidersHorizontal },
   ];
+  const section = tabsConfig.find(item => item.id === activeTab) ?? tabsConfig[0];
 
   return (
     <div
@@ -505,73 +542,54 @@ export const SettingsModal: React.FC = () => {
         haptic.impact('light');
         setOpen(false);
       }}
-      className="spoty-settings-backdrop fixed inset-0 z-50 flex items-stretch justify-start bg-black/75 backdrop-blur-sm animate-fade-in"
+      className="spoty-settings-studio spoty-settings-backdrop fixed inset-0 z-50 flex animate-fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        role="dialog" aria-modal="true" aria-labelledby="spoty-settings-title"
-        className="spoty-settings-panel w-full sm:w-[500px] md:w-[540px] max-w-[92vw] h-full h-[100dvh] glass-surface border-r border-white/15 sm:rounded-r-3xl shadow-2xl shadow-black/90 text-white animate-slide-in-left flex flex-col overflow-hidden select-none safe-top safe-bottom"
+        ref={settingsPanelRef}
+        role="dialog" aria-modal={isEqModalOpen ? undefined : true} aria-labelledby="spoty-settings-title"
+        className="spoty-settings-panel flex min-w-0 flex-col overflow-hidden"
       >
-        {/* Sticky Header with Title and Close Button */}
-        <div className="spoty-settings-header flex items-center justify-between px-5 py-3.5 border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <Sparkles size={18} style={{ color: 'var(--accent-color, #1DB954)' }} />
-            <h2 id="spoty-settings-title" className="text-base sm:text-lg font-bold text-white tracking-tight">
-              Настройки
-            </h2>
-          </div>
-          <button
+
+        <div className="spoty-settings-header flex items-center justify-between flex-shrink-0">
+          <h2 id="spoty-settings-title">Настройки</h2>
+          <button type="button"
             onClick={() => {
               haptic.impact('light');
               setOpen(false);
             }}
-            className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 active:scale-95 transition"
-            aria-label="Закрыть"
+            aria-label="Закрыть настройки"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="spoty-settings-layout flex flex-col min-h-0 flex-1">
+        <div className="spoty-settings-layout flex min-h-0 flex-1">
         <label className="spoty-settings-mobile-nav">Раздел
-          <select value={activeTab} onChange={e => setActiveTab(e.target.value as SettingsTab)} aria-label="Раздел настроек">
+          <select value={activeTab} onChange={e => selectTab(e.target.value as SettingsTab)}
+            aria-label="Раздел настроек" aria-controls="spoty-settings-section">
             {tabsConfig.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
-        <div aria-label="Разделы настроек" className="spoty-settings-tabs flex items-center gap-1 px-4 py-2 bg-black/30 border-b border-white/10 overflow-x-auto no-scrollbar flex-shrink-0">
-          {tabsConfig.map((tItem) => {
-            const Icon = tItem.icon;
-            const isActive = activeTab === tItem.id;
-            return (
-              <button
-                key={tItem.id}
-                aria-pressed={isActive}
-                onClick={() => {
-                  haptic.selection();
-                  setActiveTab(tItem.id);
-                  document.querySelector('.spoty-settings-content')?.scrollTo(0, 0);
-                }}
-                className={`min-h-11 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all active:scale-95 ${
-                  isActive
-                    ? 'bg-white/15 text-white shadow-sm border border-white/20'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5'
-                }`}
-                style={{
-                  color: isActive ? 'var(--accent-color, #ffffff)' : undefined,
-                }}
-              >
-                <Icon size={14} />
-                <span>{tItem.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <nav aria-label="Разделы настроек" className="spoty-settings-tabs overflow-y-auto">
+          {tabsConfig.map(({ id, label, icon: Icon }) => (
+            <button type="button" key={id}
+              aria-pressed={activeTab === id} aria-controls="spoty-settings-section"
+              onClick={() => selectTab(id)}>
+              <Icon size={17} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
 
-        {/* Scrollable Content Container */}
-        <div className="spoty-settings-content flex-1 overflow-y-auto overscroll-contain p-5 space-y-6 no-scrollbar touch-pan-y">
-          <div className="spoty-settings-section-heading"><h3>{tabsConfig.find(item => item.id === activeTab)?.label}</h3><p>{tabsConfig.find(item => item.id === activeTab)?.description}</p></div>
+        <div id="spoty-settings-section" ref={contentRef} role="region" aria-labelledby="spoty-settings-section-title"
+          className="spoty-settings-content flex-1 overflow-y-auto overscroll-contain space-y-5 touch-pan-y">
+          <div className="spoty-settings-section-heading">
+            <h3 id="spoty-settings-section-title">{section.heading || section.label}</h3>
+            <p>{section.description}</p>
+          </div>
           {activeTab === 'general' && <GeneralSettings />}
-          {activeTab === 'general' && mobileMiniAppPlatform() && <button onClick={openBackgroundPlaybackHelp} className="min-h-11 text-sm text-emerald-400">Музыка с выключенным экраном — инструкция</button>}
+          {activeTab === 'general' && mobileMiniAppPlatform() && <button onClick={openBackgroundPlaybackHelp} className="min-h-11 text-left text-sm underline underline-offset-4">Музыка с выключенным экраном: как настроить</button>}
 
           {activeTab === 'appearance' && <><PerformanceSettings /><AppearancePresets /></>}
 
@@ -587,9 +605,16 @@ export const SettingsModal: React.FC = () => {
                     <Palette size={14} style={{ color: 'var(--accent-color, #1DB954)' }} />
                     <span>Цветовая схема (Тема)</span>
                   </div>
-                  <span className="text-[11px] text-zinc-500 font-mono">13 стилей</span>
+                  <span className="text-xs text-zinc-500">{Object.keys(THEME_PRESETS).length} тем</span>
                 </div>
 
+                <div className="flex items-center gap-3 mb-4 text-xs">
+                  <label className="flex items-center gap-2">Акцент на этом устройстве
+                    <input type="color" className="w-10 h-8 bg-transparent cursor-pointer"
+                      value={accentOverride || '#1db954'} onChange={event => setAccentOverride(event.target.value)} />
+                  </label>
+                  {accentOverride && <button className="underline" onClick={() => setAccentOverride('')}>Цвет темы</button>}
+                </div>
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
                   {(Object.keys(THEME_PRESETS) as ThemeId[]).map((tid) => {
                     const cfg = THEME_PRESETS[tid];
@@ -2150,14 +2175,16 @@ export const SettingsModal: React.FC = () => {
                   <span>Эквалайзер</span>
                 </div>
                 <button
-                  onClick={() => {
+                  onClick={event => {
                     haptic.selection();
+                    event.currentTarget.focus();
                     setIsEqModalOpen(true);
                   }}
-                  className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition active:scale-95"
+                  className="spoty-settings-audio-action w-full flex items-center justify-between"
+                  aria-haspopup="dialog"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-[var(--accent-color,#1DB954)]/20 flex items-center justify-center text-[var(--accent-color,#1DB954)]">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="w-8 h-8 shrink-0 rounded-lg bg-white/5 flex items-center justify-center text-zinc-400" aria-hidden="true">
                       <Sliders size={16} />
                     </div>
                     <div className="text-left">
@@ -2167,7 +2194,7 @@ export const SettingsModal: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-[var(--accent-color,#1DB954)]">Настроить →</span>
+                  <span className="text-xs font-semibold">Настроить</span>
                 </button>
               </div>
 
@@ -2222,23 +2249,23 @@ export const SettingsModal: React.FC = () => {
               </button>
 
               {/* Open in Safari / External Browser */}
-              {mobileMiniAppPlatform() && <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1DB954]/20 via-emerald-950/30 to-blue-950/30 border border-[#1DB954]/30 hover:border-[#1DB954] transition text-left">
+              {mobileMiniAppPlatform() && <div>
                 <button
                   onClick={handleOpenBrowser}
-                  className="w-full flex items-center justify-between"
+                  className="spoty-settings-audio-action w-full flex items-center justify-between"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-[#1DB954]/20 flex items-center justify-center text-[#1DB954]">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="w-8 h-8 shrink-0 rounded-lg bg-white/5 flex items-center justify-center text-zinc-400" aria-hidden="true">
                       <ExternalLink size={16} />
                     </div>
                     <div className="text-left">
-                      <div className="text-xs font-bold text-white">Открыть в браузере (Safari / Chrome)</div>
+                      <div className="text-xs font-bold text-white">Открыть в браузере</div>
                       <div className="text-[11px] text-zinc-400">
                         Сравнить воспроизведение вне Telegram
                       </div>
                     </div>
                   </div>
-                  <span className="text-xs text-[#1DB954] font-semibold">Перейти →</span>
+                  <span className="text-xs font-semibold">Перейти</span>
                 </button>
               </div>}
             </div>

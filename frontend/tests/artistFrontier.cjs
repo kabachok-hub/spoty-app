@@ -14,7 +14,7 @@ assert.deepEqual(Array.from(pool,x=>x.id).slice(0,6),['prince','madkid','king','
 assert.equal(initial.length,1,'Do not mutate existing discovery state');
 assert.deepEqual(Array.from(expand([mad],king,[cup],[seed,king]),x=>x.id),['king','cupsize','madkid','prince'],'Do not evict suggestions when there is room for selected nodes');
 assert.equal(expand([a('one','Тёмный принц')],a('seed'),[a('alias','темный принц')],[]).length,2,'Do not duplicate aliases');
-const huge=Array.from({length:180},(_,i)=>a(String(i)));
-const bounded=expand(huge,huge[0],Array.from({length:18},(_,i)=>a('fresh'+i)),[huge[119]]);
-assert.equal(bounded.length,120);assert(bounded.some(x=>x.id==='119'),'Retain selected seed at cap');
+const huge=Array.from({length:280},(_,i)=>a(String(i)));
+const bounded=expand(huge,huge[0],Array.from({length:18},(_,i)=>a('fresh'+i)),[huge[279]]);
+assert.equal(bounded.length,240);assert(bounded.some(x=>x.id==='279'),'Retain selected seed at cap');
 console.log('Artist frontier passed: Prince → King → CUPSIZE chains, near-seed insertions, alias dedup, stable selection and bounded memory.');

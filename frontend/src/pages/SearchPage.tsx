@@ -1,3 +1,4 @@
+import '../platform/spoty-discovery-design.css';
 import { useBrowseWarmup } from '../platform/useBrowseWarmup';
 import { useSettingsStore } from '../store/settingsStore';
 import React, { useState, useEffect } from 'react';
@@ -7,6 +8,7 @@ import { api } from '../api/client';
 import { TrackRow } from '../components/cards/TrackRow';
 import { ArtistCard } from '../components/cards/ArtistCard';
 import { PlaylistCard } from '../components/cards/PlaylistCard';
+import { GenreCards } from '../components/cards/GenreCards';
 import { Skeleton } from '../components/ui/Skeleton';
 import { useTelegram } from '../hooks/useTelegram';
 import { useNavigationStore } from '../store/navigationStore';
@@ -18,17 +20,6 @@ interface SearchPageProps {
 }
 
 type SearchCategory = 'all' | 'track' | 'artist' | 'album' | 'playlist';
-
-const GENRE_CARDS = [
-  { name: 'Pop', color: 'bg-gradient-to-br from-pink-600 to-rose-700' },
-  { name: 'Hip-Hop', color: 'bg-gradient-to-br from-orange-600 to-amber-700' },
-  { name: 'Rock', color: 'bg-gradient-to-br from-red-600 to-red-900' },
-  { name: 'Dance & EDM', color: 'bg-gradient-to-br from-teal-500 to-emerald-700' },
-  { name: 'Indie', color: 'bg-gradient-to-br from-purple-600 to-indigo-800' },
-  { name: 'Chill', color: 'bg-gradient-to-br from-cyan-600 to-blue-800' },
-  { name: 'Workout', color: 'bg-gradient-to-br from-emerald-600 to-green-800' },
-  { name: 'R&B', color: 'bg-gradient-to-br from-amber-600 to-yellow-800' },
-];
 
 export const SearchPage: React.FC<SearchPageProps> = ({
   onSelectArtist,
@@ -98,9 +89,12 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   ];
 
   return (
-    <div className="p-4 md:p-6 lg:p-8 space-y-6 pb-36 md:pb-28 select-none animate-fade-in">
+    <div className="spoty-discovery discovery-page p-4 md:p-6 lg:p-8 space-y-6 pb-36 md:pb-28 select-none animate-fade-in">
+      <header className="discovery-header">
+        <h1 className="discovery-title">{t('search')}</h1>
+      </header>
       {/* Search Input Bar */}
-      <div className="relative max-w-2xl">
+      <div className="discovery-search relative max-w-2xl">
         <SearchIcon
           size={20}
           className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400"
@@ -111,7 +105,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           onChange={(e) => setQuery(e.target.value)}
           aria-label={t('search_placeholder')}
           placeholder={t('search_placeholder')}
-          className="w-full bg-[#242424] text-white placeholder-zinc-400 pl-11 pr-10 py-3 rounded-full text-sm font-medium focus:outline-none focus:ring-2 focus:ring-white border border-transparent transition shadow"
+          className="w-full bg-transparent text-white pl-11 pr-12 py-3 text-sm font-medium outline-none"
         />
         {query && (
           <button aria-label="Очистить поиск"
@@ -119,7 +113,8 @@ export const SearchPage: React.FC<SearchPageProps> = ({
               haptic.impact('light');
               setQuery('');
             }}
-            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-white"
+            type="button"
+            className="discovery-clear absolute right-0 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
           >
             <X size={18} />
           </button>
@@ -128,7 +123,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 
       {/* Filter Tabs when query is present */}
       {query.trim() && (
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
+        <div className="discovery-chips">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -136,11 +131,9 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                 haptic.selection();
                 setActiveType(tab.id);
               }}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
-                activeType === tab.id
-                  ? 'bg-white text-black'
-                  : 'bg-[#282828] text-zinc-300 hover:bg-[#333]'
-              }`}
+              type="button"
+              aria-pressed={activeType === tab.id}
+              className="discovery-chip"
             >
               {tab.label}
             </button>
@@ -153,7 +146,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         <div className="space-y-6">
           {/* Trending Searches */}
           <div>
-            <h2 className="text-base font-bold text-white mb-3">🔥 В тренде</h2>
+            <h2 className="text-base font-bold text-white mb-3">В тренде</h2>
             <div className="flex flex-wrap gap-2">
               {[
                 'тёмный принц', 'королевский XVII', '9mice', 'Егор Крид',
@@ -163,7 +156,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                 <button
                   key={term}
                   onClick={() => { haptic.impact('light'); setQuery(term); }}
-                  className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#1DB954]/40 text-[#1DB954] bg-[#1DB954]/10 hover:bg-[#1DB954]/20 active:scale-95 transition"
+                  type="button" className="discovery-chip"
                 >
                   {term}
                 </button>
@@ -174,17 +167,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           {/* Browse Genres */}
           <div>
             <h2 className="text-lg font-bold text-white mb-4">{t('browse_all')}</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
-              {GENRE_CARDS.map((genre) => (
-                <div
-                  key={genre.name}
-                  onClick={() => handleCategoryClick(genre.name)}
-                  className={`relative h-24 p-3 rounded-xl ${genre.color} cursor-pointer shadow-lg hover:scale-[1.02] active:scale-[0.98] transition select-none overflow-hidden`}
-                >
-                  <span className="text-base font-bold text-white">{genre.name}</span>
-                </div>
-              ))}
-            </div>
+            <GenreCards onSelect={handleCategoryClick} />
           </div>
         </div>
       )}
@@ -199,10 +182,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
       )}
 
       {searchError && (
-        <div role="alert" className="p-5 rounded-2xl bg-white/5 border border-white/10">
+        <div role="alert" className="discovery-state discovery-state-error">
           <p className="font-semibold">Не удалось выполнить поиск</p>
           <p className="text-sm text-zinc-400 mt-1">Проверьте подключение и попробуйте ещё раз.</p>
-          <button onClick={() => setRetry(value => value + 1)} className="min-h-11 mt-3 px-4 rounded-full bg-white/10">Повторить</button>
+          <button onClick={() => setRetry(value => value + 1)} type="button" className="discovery-action mt-3">Повторить</button>
         </div>
       )}
       {/* Search Results */}
@@ -229,7 +212,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           {(activeType === 'all' || activeType === 'artist') && artists.length > 0 && (
             <div>
               <h3 className="text-base font-bold text-white mb-3">{t('artists')}</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
+              <div className="discovery-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
                 {artists.slice(0, activeType === 'all' ? 6 : 24).map((artist) => (
                   <ArtistCard
                     key={artist.id}
@@ -245,9 +228,9 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           {(activeType === 'all' || activeType === 'album') && albums.length > 0 && (
             <div>
               <h3 className="text-base font-bold text-white mb-3">{t('albums')}</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
+              <div className="discovery-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
                 {albums.slice(0, activeType === 'all' ? 6 : 24).map((album) => (
-                  <div
+                  <button type="button"
                     key={album.id}
                     onClick={() => {
                       haptic.impact('light');
@@ -257,23 +240,19 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                         openAlbum(album.id);
                       }
                     }}
-                    className="group relative p-2.5 bg-[#181818] hover:bg-[#282828] active:bg-[#323232] rounded-xl cursor-pointer transition select-none flex flex-col"
+                    className="discovery-tile group relative min-w-0 flex flex-col text-left"
                   >
-                    <div className="relative aspect-square w-full rounded-lg overflow-hidden mb-2 bg-[#202020] shadow">
+                    <span className="discovery-art relative aspect-square w-full overflow-hidden mb-2">
                       <img
                         src={album.cover_url || '/placeholder.png'}
-                        alt={album.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        alt=""
+                        className="w-full h-full object-cover"
                         loading="lazy"
                       />
-                    </div>
-                    <div className="font-semibold text-xs text-white truncate leading-snug">
-                      {album.title}
-                    </div>
-                    <div className="text-[11px] text-zinc-400 mt-0.5 truncate">
-                      {album.artist_name || 'Album'}
-                    </div>
-                  </div>
+                    </span>
+                    <span className="discovery-row-title max-w-full truncate">{album.title}</span>
+                    <span className="discovery-meta max-w-full truncate">{album.artist_name || t('album')}</span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -283,7 +262,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           {(activeType === 'all' || activeType === 'playlist') && playlists.length > 0 && (
             <div>
               <h3 className="text-base font-bold text-white mb-3">{t('playlists')}</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
+              <div className="discovery-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
                 {playlists.slice(0, activeType === 'all' ? 6 : 24).map((playlist) => (
                   <PlaylistCard
                     key={playlist.id}
@@ -297,7 +276,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 
           {/* Empty state */}
           {tracks.length === 0 && artists.length === 0 && albums.length === 0 && playlists.length === 0 && (
-            <div className="py-16 text-center text-zinc-400">
+            <div role="status" className="discovery-state discovery-state-empty">
               <p className="text-base font-semibold">{t('no_results')}: «{query}»</p>
               <p className="text-xs text-zinc-500 mt-1">
                 {t('no_results_desc')}

@@ -20,17 +20,12 @@ export function useKeyboardShortcuts() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger if user is typing in an input, textarea, or contentEditable element
+      // Leave browser/system shortcuts, composition and focused controls alone.
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+      if (target?.isContentEditable || target?.closest?.(
+        'input,textarea,select,button,a[href],summary,[role="button"],[role="slider"],[role="textbox"],[role="combobox"],[role="switch"],[role="checkbox"],[role="tab"],[role="menuitem"]'
+      )) return;
 
       // If no track is loaded, ignore media shortcuts
       if (!currentTrack) return;

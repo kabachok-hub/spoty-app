@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import './index.css';
 import './platform/app-layout.css';
+import './platform/refresh.css';
+import './platform/spoty-desktop-design.css';
 
 document.documentElement.classList.add('spoty-ui');
 if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.SpotyAndroid && !window.SpotyDesktop) {

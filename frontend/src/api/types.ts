@@ -87,6 +87,12 @@ export interface SyncCheckResponse {
 }
 
 export interface AdminStats {
+  server?: {
+    free_mb: number;
+    used_percent: number;
+    bot_age: number | null;
+    jobs: { recovered: number; unavailable: number; synced: number; untimed: number; pending: number };
+  };
   total_users: number;
   new_today: number;
   online_5m: number;

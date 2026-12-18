@@ -305,6 +305,10 @@ function ensureAudioElements(): { a: HTMLAudioElement; b: HTMLAudioElement } {
   return { a: deckA!, b: deckB! };
 }
 
+export function peekActiveAudio() {
+  return activeDeck === 'A' ? deckA : deckB;
+}
+
 export function getActiveAudio(): HTMLAudioElement | null {
   ensureAudioElements();
   return activeDeck === 'A' ? deckA : deckB;

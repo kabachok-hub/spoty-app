@@ -1,8 +1,9 @@
 import { MoodRadio } from '../components/layout/MoodRadio';
+import '../platform/spoty-home-design.css';
 import { useRecentShelf, mixKey } from '../store/recentShelf';
 import { useBrowseWarmup, warmMixStart } from '../platform/useBrowseWarmup';
 import React, { useEffect, useState, useRef } from 'react';
-import { Play, Sparkles, Heart, Github, TrendingUp, RefreshCw } from 'lucide-react';
+import { Play, Github, RefreshCw } from 'lucide-react';
 import { Track, Artist, Album, Playlist, ChartsData } from '../api/types';
 import { api, apiClient } from '../api/client';
 import { SyncModal } from '../components/auth/SyncModal';
@@ -10,6 +11,7 @@ import { TrackRow } from '../components/cards/TrackRow';
 import { ArtistCard } from '../components/cards/ArtistCard';
 import { PlaylistCard } from '../components/cards/PlaylistCard';
 import { MixCard, MixItem } from '../components/cards/MixCard';
+import { LikedSongsArt } from '../components/cards/LikedSongsArt';
 import { Skeleton } from '../components/ui/Skeleton';
 import { ScrollableRow } from '../components/ui/ScrollableRow';
 import { usePlayerStore, ActiveMixContext } from '../store/playerStore';
@@ -334,9 +336,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, [playing, nextMixToWarm, owner]);
 
   return (
-    <div className="p-4 md:p-6 lg:p-8 space-y-7 md:space-y-10 pb-36 md:pb-28 select-none animate-fade-in">
+    <div className="spoty-home p-4 md:p-6 lg:p-8 space-y-7 md:space-y-10 pb-36 md:pb-28 select-none animate-fade-in">
       {/* Top Filter Chips (Spotify style: Все / Музыка / Миксы) */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
+      <div className="spoty-home-filters pt-1">
         {[
           { id: 'all' as FilterChip, label: t('all') },
           { id: 'music' as FilterChip, label: t('music') },
@@ -349,11 +351,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               haptic.selection();
               setFilter(chip.id);
             }}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-              filter === chip.id
-                ? 'bg-[#1DB954] text-black font-bold'
-                : 'bg-[#242424] text-zinc-300 hover:bg-[#2e2e2e]'
-            }`}
+            className="spoty-home-filter"
           >
             {chip.label}
           </button>
@@ -387,25 +385,23 @@ export const HomePage: React.FC<HomePageProps> = ({
       {isSignedIn && (loading || personalMixes.length > 0) && (<>
       {/* Personalized mixes */}
       <div data-testid="made-for-you">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-xl font-extrabold text-white tracking-tight">{t('mixes')}</h2>
+        <div className="spoty-home-heading mb-3">
+          <h2 className="text-xl">{t('mixes')}</h2>
           <button
             onClick={() => loadAllData(true)}
             disabled={isRefreshing || loading}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 active:scale-95 text-xs font-semibold transition border border-white/5 ${
-              isRefreshing ? 'text-amber-400' : 'text-zinc-300 hover:text-white'
-            }`}
+            className="spoty-home-action flex items-center gap-1.5"
             title="Обновляется каждые 3 часа"
           >
-            <RefreshCw size={13} className={isRefreshing ? 'animate-spin text-amber-400' : 'text-zinc-400'} />
+            <RefreshCw size={13} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />
             <span className="text-[11px] font-medium">{isRefreshing ? 'Обновляем...' : 'Обновить миксы'}</span>
           </button>
         </div>
 
         {loading ? (
-          <div className="flex gap-3 overflow-hidden">
+          <div className="spoty-daily-grid">
             {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className="w-36 h-48 rounded-xl flex-shrink-0" />
+              <Skeleton key={i} className="w-full h-[76px] rounded-2xl" />
             ))}
           </div>
         ) : (
@@ -417,7 +413,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   onPlay={(m) => handlePlayMixDirectly(m)}
                 />
             ))}
-            {personalMixes.length > 4 && filter !== 'mixes' && <button className="justify-self-start text-sm text-zinc-300 underline underline-offset-4 py-2" aria-expanded={allDaily}
+            {personalMixes.length > 4 && filter !== 'mixes' && <button className="mix-expand" aria-expanded={allDaily}
               onClick={() => setAllDaily(value => !value)}>{allDaily ? t('show_less') : t('show_all')}</button>}
           </div>
         )}
@@ -427,32 +423,33 @@ export const HomePage: React.FC<HomePageProps> = ({
       {isSignedIn && familiarMixes.some(mix => !hiddenMixes.includes(mixKey(mix))) && <section data-testid="familiar-mixes">
         <h2 className="text-lg font-bold text-white mb-3">{t('made_for_you')}</h2>
         <ScrollableRow>{familiarMixes.filter(mix => !hiddenMixes.includes(mixKey(mix))).map(mix => (
-          <div key={mix.id} className="w-36 sm:w-40 flex-shrink-0">
+          <div key={mix.id} className="spoty-home-shelf-item">
             <MixCard mix={mix} onClick={m => handleMixClick(m, familiarMixes)} onPlay={handlePlayMixDirectly} />
           </div>
         ))}</ScrollableRow>
       </section>}
       {filter !== 'mixes' && <MoodRadio actions={
         <button type="button" onClick={() => useNavigationStore.getState().setActiveTab('charts')}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-400/10">
-          <TrendingUp size={13} /> Чарты
+          className="spoty-home-action shrink-0">
+          Чарты
         </button>
       } />}
       {isSignedIn && (visibleShelfEntries.length > 0 || favorites.length > 0) && (
-        <section data-testid="recent-shelf" className="rounded-2xl border border-white/5 bg-white/[0.025] p-4 md:p-5 min-w-0">
+        <section data-testid="recent-shelf" className="spoty-home-recent rounded-2xl border p-4 md:p-5 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div><h2 className="text-lg font-bold text-white">Недавно слушал</h2>
               <p className="text-xs text-zinc-400 mt-1">Быстрый доступ к твоим трекам и открытым миксам</p></div>
             {hiddenMixes.length > 0 && <button onClick={() => shelf.showAllMixes()} className="text-xs font-semibold text-[#1DB954] py-2">Показать все миксы в подборках</button>}
           </div>
           <ScrollableRow>
-            {favorites.length > 0 && filter !== 'mixes' && <button onClick={onSelectLikedSongs} className="w-36 sm:w-40 flex-shrink-0 p-2.5 text-left rounded-xl hover:bg-white/5">
-              <div className="aspect-square rounded-lg bg-gradient-to-br from-indigo-700 to-purple-400 flex items-center justify-center mb-2"><Heart size={44} className="fill-white text-white" /></div>
+            {favorites.length > 0 && filter !== 'mixes' && <button type="button" onClick={onSelectLikedSongs}
+              className="spoty-liked-shortcut spoty-home-shelf-item spoty-home-art-card">
+              <LikedSongsArt shelf />
               <div className="text-sm font-bold">Любимые треки</div><div className="text-xs text-zinc-400 mt-1">{favorites.length} треков</div>
             </button>}
-            {visibleShelfEntries.map(entry => <div key={entry.key} className="w-36 sm:w-40 flex-shrink-0">
-              {entry.mix ? <MixCard mix={entry.mix} onClick={m => handleMixClick(m, [...personalMixes,...familiarMixes,...bestMixes,...stations])} onPlay={handlePlayMixDirectly} /> : entry.track && <button onClick={() => playTrack(entry.track!, visibleShelfEntries.flatMap(e => e.track ? [e.track] : []))} className="group w-full text-left p-2.5 rounded-xl hover:bg-white/5 transition-colors">
-                <div className="relative aspect-square mb-2"><img src={entry.track.cover_url || '/placeholder.png'} alt="" className="w-full h-full object-cover rounded-lg" />
+            {visibleShelfEntries.map(entry => <div key={entry.key} className="spoty-home-shelf-item">
+              {entry.mix ? <MixCard mix={entry.mix} onClick={m => handleMixClick(m, [...personalMixes,...familiarMixes,...bestMixes,...stations])} onPlay={handlePlayMixDirectly} /> : entry.track && <button onClick={() => playTrack(entry.track!, visibleShelfEntries.flatMap(e => e.track ? [e.track] : []))} className="group w-full spoty-home-art-card">
+                <div className="spoty-home-artwork"><img src={entry.track.cover_url || '/placeholder.png'} alt="" className="w-full h-full object-cover rounded-lg" />
                   <span className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[#1DB954] text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition"><Play size={18} className="fill-black" /></span></div>
                 <div className="text-sm font-bold truncate">{entry.track.title}</div><div className="text-xs text-zinc-400 truncate mt-1">{entry.track.artist_name}</div>
               </button>}
@@ -477,7 +474,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         ) : (
           <ScrollableRow>
             {bestMixes.filter(m => !hiddenMixes.includes(mixKey(m))).map((mix) => (
-              <div key={mix.id} className="w-36 sm:w-40 flex-shrink-0">
+              <div key={mix.id} className="spoty-home-shelf-item">
                 <MixCard
                   mix={mix}
                   onClick={(m) => handleMixClick(m, bestMixes)}
@@ -493,16 +490,16 @@ export const HomePage: React.FC<HomePageProps> = ({
       {isSignedIn && stations.length > 0 && <section>
         <h2 className="text-lg font-bold text-white mb-1">Рекомендуемые станции</h2>
         <p className="text-xs text-zinc-400 mb-3">Близкое вашему вкусу — с другими исполнителями. Обновляются каждые 3 часа.</p>
-        <ScrollableRow>{stations.filter(m => !hiddenMixes.includes(mixKey(m))).map(mix => <div key={mix.id} className="w-36 sm:w-40 flex-shrink-0">
+        <ScrollableRow>{stations.filter(m => !hiddenMixes.includes(mixKey(m))).map(mix => <div key={mix.id} className="spoty-home-shelf-item">
           <MixCard mix={mix} onClick={m => handleMixClick(m, stations)} onPlay={handlePlayMixDirectly} />
         </div>)}</ScrollableRow>
       </section>}
       {isSignedIn && filter !== 'mixes' && newReleases.length > 0 && onSelectAlbum && <section>
-        <h2 className="text-lg font-bold text-white mb-1">Новые релизы для вас</h2>
-        <p className="text-xs text-zinc-400 mb-3">Альбомы, EP и синглы за последние 90 дней от ваших исполнителей.</p>
+        <h2 className="text-lg font-bold text-white mb-1">Новинки твоих исполнителей</h2>
+        <p className="text-xs text-zinc-400 mb-3">Альбомы, мини-альбомы и синглы за 90 дней</p>
         <ScrollableRow>{newReleases.map(album => <button key={album.id} onClick={() => onSelectAlbum(album.id)}
-          className="w-36 sm:w-40 flex-shrink-0 p-2.5 rounded-xl bg-white/5 hover:bg-white/10 transition text-left">
-          <img src={album.cover_url} alt="" loading="lazy" className="aspect-square w-full object-cover rounded-lg mb-2" />
+          className="spoty-home-shelf-item spoty-home-art-card">
+          <span className="spoty-home-artwork"><img src={album.cover_url || '/placeholder.png'} alt="" loading="lazy" /></span>
           <p className="text-xs font-semibold text-white truncate">{album.title}</p>
           <p className="text-[11px] text-zinc-400 truncate">{album.artist_name}</p>
           <p className="text-[10px] text-zinc-400 mt-1">{album.release_date} · {album.record_type === 'single' ? 'Сингл' : album.record_type === 'ep' ? 'EP' : 'Альбом'}</p>

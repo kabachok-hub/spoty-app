@@ -24,11 +24,15 @@ export const apiClient = axios.create({
 
 // Interceptor to inject Telegram InitData and persistent Auth Token
 apiClient.interceptors.request.use(async (config) => {
+  if (config.method === 'get' && !config.timeout) config.timeout = 30000;
   const tg = (window as any).Telegram?.WebApp;
   if (tg && tg.initData) {
     config.headers['X-Telegram-Init-Data'] = tg.initData;
   }
   const token = await readAuthToken();
+  if (!token && !tg?.initData && config.url === '/auth/me' && !import.meta.env.DEV) {
+    throw new axios.AxiosError('Guest session', 'GUEST', config);
+  }
   if (token) {
     config.headers['Authorization'] = `Bearer ${token}`;
     config.headers['X-Auth-Token'] = token;

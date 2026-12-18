@@ -77,7 +77,7 @@ export function TrackCanvas({ src, cover, title, playing, fullscreen = false, ex
   return <div ref={root} data-testid="track-canvas" className={`relative isolate overflow-hidden ${expanded ? 'spoty-fullscreen-canvas' : ''} ${compact ? 'spoty-mobile-lyrics-canvas rounded-xl' : fullscreen ? 'bg-[#141414] aspect-[9/16] mx-auto rounded-2xl shadow-xl w-[min(230px,22vh)] max-h-[39vh]' : 'w-full h-[clamp(300px,66dvh,605px)]'}`}>
     <div className={`absolute inset-0 ${fullscreen ? '' : 'spoty-sidebar-canvas-media'}`}>
       <img src={cover || '/placeholder.png'} onError={showArtworkFallback} alt={title} className="absolute inset-0 w-full h-full object-cover" />
-      {animate && <video key={src} ref={video} src={src} muted loop playsInline preload="metadata" poster={cover} onLoadedMetadata={e => {
+      {animate && <video key={src} ref={video} src={src} muted loop playsInline preload="metadata" poster={cover} onLoadedData={e => e.currentTarget.classList.add("canvas-ready")} onLoadedMetadata={e => {
         const v = e.currentTarget;
         if (!Number.isFinite(v.duration) || v.duration < 2.8 || v.duration > 8.5 || v.videoWidth > 1920 || v.videoHeight > 1920) setFailed(true);
       }} onError={() => setFailed(true)} disablePictureInPicture className="absolute inset-0 w-full h-full object-cover" aria-label={`Canvas: ${title}`} />}

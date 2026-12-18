@@ -1,4 +1,5 @@
-import React, { useId, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useState, useMemo, useRef } from 'react';
+import { peekActiveAudio } from '../../hooks/useAudioPlayer';
 import { usePlayerStore } from '../../store/playerStore';
 import { useCustomizationStore } from '../../store/customizationStore';
 
@@ -139,14 +140,26 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({ showTime = true, class
 
   const [isDragging, setIsDragging] = useState(false);
   const [dragTime, setDragTime] = useState(0);
-  const dragTimeRef = useRef(0);
+  const dragCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragCleanup.current?.(), []);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const waveGradientId = useId();
 
+  const [preview, setPreview] = useState<number | null>(null);
+  const audio = peekActiveAudio();
+  let end = currentTime;
+  if (audio && duration > 0 && Math.abs(audio.currentTime - currentTime) < 2 && Math.abs(audio.duration - duration) < 3) {
+    const ranges = audio.buffered;
+    for (let i=0; i<ranges.length; i++) {
+      if (ranges.start(i) <= audio.currentTime && ranges.end(i) >= audio.currentTime) end = ranges.end(i);
+    }
+  }
   const currentSec = isDragging ? dragTime : currentTime;
   const progressPercent = duration > 0 ? (currentSec / duration) * 100 : 0;
   const clampedPercent = Math.min(100, Math.max(0, progressPercent));
 
+  const buffered = duration > 0 ? Math.min(100, Math.max(clampedPercent, end * 100 / duration)) : 0;
+  const tip = isDragging ? dragTime : preview;
   const formatTime = (sec: number) => {
     if (!sec || isNaN(sec) || sec < 0) return '0:00';
     const mins = Math.floor(sec / 60);
@@ -164,29 +177,40 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({ showTime = true, class
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragCleanup.current) return;
+    const { pointerId } = e;
     setIsDragging(true);
-    const initialTime = getTimeFromClientX(e.clientX);
-    dragTimeRef.current = initialTime;
-    setDragTime(initialTime);
+    setDragTime(getTimeFromClientX(e.clientX));
 
-    const onPointerMove = (moveEvt: PointerEvent) => {
-      const movedTime = getTimeFromClientX(moveEvt.clientX);
-      dragTimeRef.current = movedTime;
-      setDragTime(movedTime);
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) setDragTime(getTimeFromClientX(event.clientX));
     };
 
-    const onPointerUp = (upEvt: PointerEvent) => {
+    const clearDragListeners = () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
-      const finalTime = getTimeFromClientX(upEvt.clientX);
-      setIsDragging(false);
-      seek(finalTime);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      dragCleanup.current = null;
     };
 
+    const onPointerUp = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      clearDragListeners();
+      setIsDragging(false);
+      seek(getTimeFromClientX(event.clientX));
+    };
+
+    const onPointerCancel = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      clearDragListeners();
+      setIsDragging(false);
+      setPreview(null);
+    };
+
+    dragCleanup.current = clearDragListeners;
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
   };
 
   // Generate pseudo-random deterministic waveform bar heights
@@ -204,9 +228,13 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({ showTime = true, class
     <div className={`w-full ${showTime ? 'flex flex-col gap-1.5' : 'flex flex-col'} select-none ${className}`}>
       <div
         ref={trackRef}
+        onPointerMove={event => { if (event.pointerType === 'mouse') setPreview(getTimeFromClientX(event.clientX)); }}
+        onPointerLeave={() => setPreview(null)}
+        style={{'--buffered': buffered + '%'} as React.CSSProperties}
         onPointerDown={handlePointerDown}
-        className={`relative group flex items-center ${showTime ? 'h-6' : 'h-3.5'} cursor-pointer touch-none select-none`}
+        className={`spoty-scrub relative group flex items-center ${showTime ? 'h-6' : 'h-3.5'} cursor-pointer touch-none select-none`}
       >
+        {tip !== null && duration > 0 && <span className="spoty-seek-tip" style={{left:`clamp(26px, ${tip / duration * 100}%, 100% - 26px)`}}>{formatTime(tip)}</span>}
         {/* ── STYLE 1: WAVEFORM BARS (Dootify style) ── */}
         {sliderStyle === 'waveform' && (
           <div className="w-full flex items-center justify-between h-5 gap-[2px] overflow-hidden">
@@ -219,7 +247,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({ showTime = true, class
                   className="flex-1 rounded-full transition-all duration-150"
                   style={{
                     height: `${isPlaying && isFilled ? Math.min(100, h + (i % 3 === 0 ? 8 : -4)) : h}%`,
-                    backgroundColor: isFilled ? 'var(--accent-color, #1DB954)' : 'rgba(255, 255, 255, 0.18)',
+                    backgroundColor: isFilled ? 'var(--accent-color, #1DB954)' : barPercent < buffered ? 'rgba(255,255,255,.4)' : 'rgba(255, 255, 255, 0.18)',
                     boxShadow: isFilled ? '0 0 6px var(--accent-glow, rgba(29,185,84,0.4))' : 'none',
                   }}
                 />
@@ -235,7 +263,9 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({ showTime = true, class
               <defs>
                 <linearGradient id={waveGradientId} x1="0%" y1="0%" x2="100%" y2="0%">
                   <stop offset={`${clampedPercent}%`} stopColor="var(--accent-color, #1DB954)" />
-                  <stop offset={`${clampedPercent}%`} stopColor="white" stopOpacity="0.22" />
+                  <stop offset={`${clampedPercent}%`} stopColor="white" stopOpacity=".4" />
+                  <stop offset={`${buffered}%`} stopColor="white" stopOpacity=".4" />
+                  <stop offset={`${buffered}%`} stopColor="white" stopOpacity=".19" />
                 </linearGradient>
               </defs>
               <path

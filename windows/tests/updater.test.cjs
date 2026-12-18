@@ -1,19 +1,156 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
-const {createUpdater}=require('../updater.cjs');
-const payload=Buffer.from('synthetic installer; never execute'),digest='sha256:'+crypto.createHash('sha256').update(payload).digest('hex');
-async function fixture(change={}){
- const directory=fs.mkdtempSync(path.join(os.tmpdir(),'spoty-updater-test-'));let launched=0,quit=0,calls=[];
- const asset={name:'Spoty-Setup.exe',state:'uploaded',size:payload.length,digest,browser_download_url:'https://github.com/kabachok-hub/spoty-app/releases/download/v0.2.7/Spoty-Setup.exe',...change};
- const updater=createUpdater({directory,version:'0.2.6',fetch:async(url,options)=>{calls.push(options);return url.includes('api.github.com')?{ok:true,text:async()=>JSON.stringify({tag_name:'v0.2.7',assets:[asset]})}:{ok:true,body:(async function*(){yield payload;})()};},launch:async()=>{launched++;return''},quit:()=>quit++});
- updater.start('0.2.7');for(let i=0;i<100&&updater.status().phase==='downloading';i++)await new Promise(r=>setTimeout(r,5));
- return{updater,directory,calls,get launched(){return launched},get quit(){return quit}};
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { createUpdater } = require('../updater.cjs');
+
+const oldVersion = '0.2.6', version = '0.2.7';
+const basename = `Spoty-${version}.exe`;
+const payload = Buffer.from('synthetic installer; never execute');
+const digest = 'sha256:' + crypto.createHash('sha256').update(payload).digest('hex');
+const url = `https://github.com/kabachok-hub/spoty-app/releases/download/v${version}/Spoty-Setup.exe`;
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+};
+async function settled(updater) {
+  for (let i = 0; i < 200 && updater.status().phase === 'downloading'; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.notEqual(updater.status().phase, 'downloading', 'fixture transfer should finish');
+  return updater.status();
 }
-test('verified download remains idle until explicit install, then launches only the checked private file',async()=>{
- const f=await fixture();assert.equal(f.updater.status().phase,'downloaded');assert.equal(f.launched,0);assert(f.calls.every(o=>o.credentials==='omit'));await f.updater.install();assert.equal(f.launched,1);assert.equal(f.quit,1);
+
+function fixture(t, { assetOverrides = {}, launch, body = () => [payload] } = {}) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'spoty-updater-test-'));
+  t.after(() => {
+    for (const entry of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, entry));
+    fs.rmdirSync(directory);
+  });
+  const calls = [], launched = [];
+  let quits = 0, downloads = 0;
+  const asset = {
+    name: 'Spoty-Setup.exe', state: 'uploaded', size: payload.length, digest,
+    browser_download_url: url, ...assetOverrides,
+  };
+  const updater = createUpdater({
+    directory, version: oldVersion,
+    fetch: async (target, options) => {
+      calls.push({ target, options });
+      return target.includes('api.github.com')
+        ? { ok: true, text: async () => JSON.stringify({ tag_name: 'v' + version, assets: [asset] }) }
+        : { ok: true, body: body(++downloads) };
+    },
+    launch: async (file) => { launched.push(file); return launch ? launch(file) : ''; },
+    quit: () => { quits++; },
+  });
+  return { updater, directory, calls, launched, file: path.join(directory, basename), get quits() { return quits; } };
+}
+
+test('verified download does not launch before explicit install; concurrent install/start cannot duplicate it', async (t) => {
+  const unblock = deferred();
+  const f = fixture(t, { launch: () => unblock.promise });
+  f.updater.start(version);
+  assert.equal((await settled(f.updater)).phase, 'downloaded');
+  assert.equal(f.launched.length, 0);
+  assert.ok(f.calls.every(({ options }) => options.credentials === 'omit'));
+  const installing = f.updater.install();
+  assert.equal(f.updater.status().phase, 'installing');
+  assert.equal(f.updater.start('0.2.8').phase, 'installing');
+  await assert.rejects(f.updater.install(), /Update not verified/);
+  unblock.resolve('');
+  await installing;
+  assert.deepEqual(f.launched, [f.file]);
+  assert.equal(f.quits, 1);
+  assert.equal(f.calls.length, 2);
 });
-test('hash mismatch, wrong length, absent digest and foreign asset cannot launch',async()=>{
- for(const change of [{digest:'sha256:'+'0'.repeat(64)},{size:payload.length+1},{digest:null},{browser_download_url:'https://evil.test/Spoty-Setup.exe'}]){const f=await fixture(change);assert.equal(f.updater.status().phase,'error');await assert.rejects(f.updater.install());assert.equal(f.launched,0);}
+
+test('invalid length, hash, missing digest and unexpected asset URL never launch', async (t) => {
+  for (const assetOverrides of [
+    { digest: 'sha256:' + '0'.repeat(64) }, { size: payload.length + 1 },
+    { size: String(payload.length) }, { digest: null }, { browser_download_url: 'https://other.invalid/setup.exe' },
+  ]) {
+    const f = fixture(t, { assetOverrides });
+    f.updater.start(version);
+    assert.deepEqual(await settled(f.updater), { phase: 'error', progress: 0 });
+    await assert.rejects(f.updater.install());
+    assert.equal(f.launched.length, 0);
+    assert.deepEqual(fs.readdirSync(f.directory), []);
+  }
 });
-test('tampered downloaded file and downgrade are rejected',async()=>{
- const f=await fixture();fs.writeFileSync(path.join(f.directory,'Spoty-0.2.7.exe'),'changed');await assert.rejects(f.updater.install());assert.equal(f.launched,0);assert.throws(()=>f.updater.start('0.2.5'));assert.throws(()=>f.updater.start('../0.2.7'));
+
+test('modified and missing installers set error, and a fresh verified download can be retried', async (t) => {
+  const f = fixture(t);
+  assert.throws(() => f.updater.start('0.2.5'));
+  assert.throws(() => f.updater.start('../0.2.7'));
+  f.updater.start(version);
+  await settled(f.updater);
+  fs.writeFileSync(f.file, Buffer.alloc(payload.length, 42)); // same size, different bytes
+  await assert.rejects(f.updater.install(), /Update not verified/);
+  assert.equal(f.updater.status().phase, 'error');
+  f.updater.start(version);
+  assert.equal((await settled(f.updater)).phase, 'downloaded');
+  fs.unlinkSync(f.file);
+  await assert.rejects(f.updater.install(), /Update not verified/);
+  assert.equal(f.updater.status().phase, 'error');
+  assert.deepEqual(f.launched, []);
+  f.updater.start(version);
+  await settled(f.updater);
+  await f.updater.install();
+  assert.deepEqual(f.launched, [f.file]);
+});
+
+test('interrupted transfer cleans only its partial, blocks another start until done, then retries', async (t) => {
+  const suspended = deferred(), interrupt = deferred();
+  const f = fixture(t, { body: (attempt) => (async function* () {
+    if (attempt === 1) {
+      yield payload.subarray(0, 3);
+      suspended.resolve();
+      await interrupt.promise;
+      throw new Error('transfer interrupted');
+    }
+    yield payload;
+  })() });
+  const unrelated = path.join(f.directory, basename + '.part');
+  fs.writeFileSync(unrelated, 'keep');
+  f.updater.start(version);
+  await suspended.promise;
+  assert.equal(f.updater.start('0.2.8').phase, 'downloading');
+  assert.equal(f.calls.length, 2, 'overlapping start did not initiate a request');
+  assert.equal(fs.readdirSync(f.directory).length, 2, 'transfer created a distinct partial');
+  interrupt.resolve();
+  assert.equal((await settled(f.updater)).phase, 'error');
+  assert.deepEqual(fs.readdirSync(f.directory), [path.basename(unrelated)]);
+  assert.equal(fs.readFileSync(unrelated, 'utf8'), 'keep');
+  f.updater.start(version);
+  assert.equal((await settled(f.updater)).phase, 'downloaded');
+  assert.deepEqual(fs.readdirSync(f.directory).sort(), [basename, path.basename(unrelated)].sort());
+});
+
+test('launch failure does not quit and permits another verified download', async (t) => {
+  const f = fixture(t, { launch: () => 'installer not opened' });
+  f.updater.start(version);
+  await settled(f.updater);
+  await assert.rejects(f.updater.install(), /Installer failed/);
+  assert.equal(f.updater.status().phase, 'error');
+  assert.equal(f.quits, 0);
+  f.updater.start(version);
+  assert.equal((await settled(f.updater)).phase, 'downloaded');
+});
+
+test('installer path must still identify the checked file at launch time', async (t) => {
+  const f = fixture(t);
+  f.updater.start(version);
+  await settled(f.updater);
+  const stat = fs.statSync;
+  t.mock.method(fs, 'statSync', (file, options) => {
+    const current = stat(file, options);
+    return file === f.file && options?.bigint ? { ...current, ino: current.ino + 1n } : current;
+  });
+  await assert.rejects(f.updater.install(), /Update not verified/);
+  assert.equal(f.updater.status().phase, 'error');
+  assert.deepEqual(f.launched, []);
 });

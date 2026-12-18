@@ -1,3 +1,4 @@
+import { useUserStore } from '../store/userStore';
 import { useEffect } from 'react';
 import { useCustomizationStore, THEME_PRESETS } from '../store/customizationStore';
 import { usePlayerStore } from '../store/playerStore';
@@ -15,7 +16,9 @@ function hexToRgb(hex: string): [number, number, number] {
 }
 
 export function useCustomizationTheme() {
+  const owner = useUserStore(state => state.user?.telegram_id);
   const theme = useCustomizationStore((state) => state.theme);
+  const custom = useCustomizationStore(state => state.accentOverride);
   const adaptiveAccent = useCustomizationStore((state) => state.adaptiveAccent);
   const adaptiveGlow = useCustomizationStore((state) => state.adaptiveGlow);
   const setAdaptiveColors = useCustomizationStore((state) => state.setAdaptiveColors);
@@ -80,8 +83,8 @@ export function useCustomizationTheme() {
     const root = document.documentElement;
     const config = THEME_PRESETS[theme] || THEME_PRESETS.neutral;
 
-    const accent = theme === 'adaptive' ? adaptiveAccent : config.accent;
-    const glow = theme === 'adaptive' ? adaptiveGlow : config.accentGlow;
+    const accent = custom || (theme === 'adaptive' ? adaptiveAccent : config.accent);
+    const glow = custom ? custom + '55' : theme === 'adaptive' ? adaptiveGlow : config.accentGlow;
 
     const baseBgRgb = hexToRgb(config.bgDark);
     const cardBgRgb = hexToRgb(config.cardBg);
@@ -116,10 +119,11 @@ export function useCustomizationTheme() {
 
     // Always keep body background solid dark so WebKit backdrop-filter never crashes to white/black
     document.body.style.backgroundColor = config.bgDark || '#121212';
-  }, [theme, adaptiveAccent, adaptiveGlow, glassMode, glassOpacity, glassBlur, bgType]);
+  }, [theme, custom, adaptiveAccent, adaptiveGlow, glassMode, glassOpacity, glassBlur, bgType]);
 
   // ── Real-Time Cloud Sync across Browser and Mobile ──
   useEffect(() => {
+    if (!owner) return;
     let isMounted = true;
     let pollInterval: any = null;
 
@@ -172,5 +176,5 @@ export function useCustomizationTheme() {
       window.removeEventListener('spoty-host-visibility', onVisibilityChange);
       window.removeEventListener('focus', onFocus);
     };
-  }, []);
+  }, [owner]);
 }

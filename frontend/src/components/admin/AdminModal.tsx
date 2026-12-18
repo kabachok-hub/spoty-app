@@ -182,6 +182,21 @@ function AdminPanel({ userId, onClose }: { userId: number; onClose: () => void }
             </div>
           ) : stats && activeTab === 'metrics' ? (
             <>
+              {stats.server && (
+                <section className="mb-3 rounded-xl bg-[#1c1c1c] border border-white/5 p-4 text-sm">
+                  <h3 className="font-bold mb-2">Состояние сервера</h3>
+                  <p className={stats.server.used_percent >= 85 ? 'text-amber-300' : 'text-zinc-300'}>
+                    Диск занят на {stats.server.used_percent}% · свободно {(stats.server.free_mb / 1024).toFixed(1)} ГБ
+                  </p>
+                  <p>Telegram · {stats.server.bot_age == null ? 'ожидаем связь' :
+                    stats.server.bot_age < 60 ? 'на связи' : 'последний ответ ' + stats.server.bot_age + ' с назад'}</p>
+                  <div className="text-xs text-zinc-400 mt-2">
+                    С запуска сервера · в очереди {stats.server.jobs.pending}<br />
+                    Аудио · восстановлено {stats.server.jobs.recovered}, недоступно {stats.server.jobs.unavailable}<br />
+                    Тексты · с таймкодами {stats.server.jobs.synced}, без таймкодов или слов {stats.server.jobs.untimed}
+                  </div>
+                </section>
+              )}
               {/* Metric Cards Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
                 {/* 1. Total Registered */}

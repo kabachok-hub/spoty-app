@@ -1,0 +1,372 @@
+/* Windows renderer only. Keep the existing wallpaper, theme, Canvas and transport behavior. */
+@media (min-width: 768px) {
+  .spoty-ui.native-desktop {
+    --desk-gutter: clamp(10px, 1.15vw, 18px);
+    --desk-transport: 64px;
+    --desk-radius: 12px;
+    --desk-surface: color-mix(in srgb, #171a1d 75%, var(--glass-bg, #171a1d));
+    --desk-content: color-mix(in srgb, #15181b 30%, var(--glass-bg, #171a1d));
+    --desk-control: #ffffff0c;
+    --desk-divider: #ffffff18;
+    --desk-muted: #aeb5bc;
+    --desk-active: color-mix(in srgb, var(--accent-color, #1db954) 45%, #e6f0ed);
+    --desk-accent-wash: color-mix(in srgb, var(--accent-color, #1db954) 15%, #202326);
+    --spoty-panel-width: min(calc(304px + var(--spoty-panel-extra, 0px)), 46vw);
+  }
+
+  .spoty-ui.native-desktop .spoty-header {
+    background: var(--desk-surface) !important;
+    padding: 8px var(--desk-gutter);
+    border-color: var(--desk-divider);
+  }
+
+  /* Keep the existing navigation variants and actions, but remove their nested chrome. */
+  .spoty-ui.native-desktop .spoty-header .absolute.left-1\/2 {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    backdrop-filter: none;
+    box-shadow: none;
+    gap: 4px;
+    padding: 0;
+  }
+  .spoty-ui.native-desktop .spoty-header .absolute.left-1\/2 button {
+    min-height: 36px;
+    min-width: 36px;
+    border-radius: 8px;
+    box-shadow: none;
+    scale: 1;
+    transform: none;
+  }
+
+  .spoty-ui.native-desktop .spoty-header .absolute.left-1\/2 button[class*="text-black"] {
+    background: var(--desk-accent-wash);
+    color: #fff;
+    box-shadow: inset 0 -2px var(--desk-active);
+  }
+
+  .spoty-ui.native-desktop .spoty-main {
+    padding: var(--desk-gutter);
+    transition-property: margin-inline-end;
+  }
+  /* The document scrolls the main library, but the fixed transport is outside its flow. */
+  .spoty-ui.native-desktop:has(.spoty-transport) { --desk-library-player-reserve: var(--desk-transport); }
+  .spoty-ui.native-desktop:has(.spoty-page-surface > div:not([hidden]) > .spoty-library-page) {
+    scroll-padding-block: calc(var(--client-header-height, 60px) + var(--desk-gutter))
+      calc(var(--desk-library-player-reserve, 0px) + var(--desk-gutter));
+  }
+  .spoty-ui.native-desktop .spoty-library-page {
+    padding-block-end: calc(var(--desk-library-player-reserve, 0px) + var(--desk-gutter));
+  }
+  .spoty-ui.native-desktop .spoty-page-surface {
+    border: 0;
+    border-radius: var(--desk-radius);
+    background-color: var(--desk-content);
+    backdrop-filter: none;
+  }
+
+  /* At dockable widths, reserve the measured panel width; narrower windows use the current flyout. */
+  .spoty-ui.native-desktop .spoty-panel-open { margin-right: 0; }
+  .spoty-ui.native-desktop .spoty-now-playing.spoty-now-playing {
+    inset: calc(var(--client-header-height, 60px) + var(--desk-gutter)) var(--desk-gutter)
+      calc(var(--desk-transport) + var(--desk-gutter)) auto;
+    max-height: none;
+    width: var(--spoty-panel-width);
+    border: 1px solid var(--desk-divider);
+    border-radius: var(--desk-radius);
+    background: var(--desk-surface);
+    backdrop-filter: none;
+    box-shadow: 0 12px 30px #0005;
+  }
+  .spoty-ui.native-desktop .spoty-now-playing[data-panel-open=false] { visibility: hidden; }
+  .spoty-ui.native-desktop .panel-wash { display: none; }
+  .spoty-ui.native-desktop .spoty-side-head { gap: 8px; min-height: 54px; padding: 9px 14px; }
+  .spoty-ui.native-desktop .spoty-side-head:not(.absolute) { background: transparent; border-color: var(--desk-divider); }
+  .spoty-ui.native-desktop .spoty-side-head button { min-width: 36px; min-height: 36px; justify-content: center; }
+  .spoty-ui.native-desktop .spoty-side-head h2 { font-size: 14px; font-weight: 650; }
+  .spoty-ui.native-desktop .spoty-side-head [class*="text-[#1DB954]"],
+  .spoty-ui.native-desktop .spoty-transport [class*="text-[#1DB954]"] { color: var(--desk-active); }
+  .spoty-ui.native-desktop .spoty-side-head [class*="bg-[#1DB954]"] { background-color: var(--desk-active); }
+  .spoty-ui.native-desktop .spoty-transport [class*="fill-[#1DB954]"] { fill: var(--desk-active); }
+  .spoty-ui.native-desktop .spoty-side-status {
+    color: var(--desk-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .03em;
+    text-transform: none;
+  }
+  .spoty-ui.native-desktop .spoty-side-scroll { padding: 14px; scrollbar-width: thin; }
+  .spoty-ui.native-desktop .spoty-side-scroll > [data-testid=canvas-hero] { margin: -14px -14px 0; }
+  .spoty-ui.native-desktop .spoty-side-cover:not(.max-w-none) {
+    max-width: min(100%, calc(264px + var(--spoty-panel-extra, 0px) * .75));
+  }
+  .spoty-ui.native-desktop .spoty-side-cover {
+    margin-inline: auto;
+    border-radius: 8px;
+    box-shadow: none;
+  }
+  .spoty-ui.native-desktop .spoty-side-track-title {
+    font-size: 19px;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -.025em;
+  }
+  .spoty-ui.native-desktop .spoty-side-tabs {
+    gap: 14px;
+    padding: 0;
+    border-radius: 0;
+    border-bottom: 1px solid var(--desk-divider);
+    background: transparent;
+  }
+  .spoty-ui.native-desktop .spoty-side-tabs button {
+    flex: 0 1 auto;
+    min-height: 40px;
+    padding: 8px 3px 6px;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--desk-muted);
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .spoty-ui.native-desktop .spoty-side-tabs button:hover { color: #fff; }
+  .spoty-ui.native-desktop .spoty-side-tabs [aria-pressed=true] {
+    color: #fff;
+    border-bottom-color: var(--desk-active);
+  }
+  .spoty-ui.native-desktop .spoty-side-meta {
+    padding: 12px 0 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+  .spoty-ui.native-desktop .spoty-side-meta > span:first-child { color: var(--desk-muted); }
+  .spoty-ui.native-desktop .spoty-side-empty-visual {
+    width: 56px;
+    height: 56px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--desk-control);
+    box-shadow: none;
+    animation: none;
+  }
+  .spoty-ui.native-desktop .spoty-side-empty-visual > div { background: transparent; border: 0; }
+  .spoty-ui.native-desktop .spoty-side-empty-visual svg { color: var(--desk-muted); }
+  .spoty-ui.native-desktop .spoty-side-empty-action {
+    min-height: 36px;
+    background: var(--desk-control);
+    color: #f1f3f5;
+    border-radius: 8px;
+    box-shadow: none;
+  }
+  .spoty-ui.native-desktop .spoty-side-empty-action:hover { background: #ffffff16; }
+  .spoty-ui.native-desktop .spoty-panel-grip::after { background: #ffffff56; }
+  .spoty-ui.native-desktop .spoty-panel-grip:focus-visible::after { background: var(--desk-active); }
+
+  /* Stable three-zone transport. Side actions no longer get a fixed 310–400px reservation. */
+  .spoty-ui.native-desktop .spoty-transport {
+    height: var(--desk-transport);
+    padding: 0 var(--desk-gutter);
+    border-color: var(--desk-divider);
+    background: #171a1d;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  .spoty-ui.native-desktop .spoty-transport-desktop {
+    display: grid;
+    grid-template-columns: minmax(142px, 1fr) minmax(210px, 1.55fr) minmax(224px, 1fr);
+    gap: clamp(8px, 1.35vw, 22px);
+    max-width: 1720px;
+  }
+  .spoty-ui.native-desktop .spoty-transport-desktop > div {
+    width: auto;
+    max-width: none;
+    min-width: 0;
+  }
+  .spoty-ui.native-desktop .spoty-transport-track { column-gap: 8px; }
+  .spoty-ui.native-desktop .spoty-transport-meta [data-artist-id] {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+  }
+  .spoty-ui.native-desktop .spoty-transport-art {
+    width: 48px;
+    height: 48px;
+    border-radius: 7px;
+    box-shadow: none;
+  }
+  .spoty-ui.native-desktop .spoty-transport-center { padding-inline: 0; }
+  .spoty-ui.native-desktop .spoty-transport-buttons {
+    gap: clamp(4px, .7vw, 12px);
+    height: 36px;
+    margin-bottom: 0;
+  }
+  .spoty-ui.native-desktop .spoty-transport-buttons button,
+  .spoty-ui.native-desktop .spoty-transport-extras > button {
+    display: grid;
+    place-items: center;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 4px;
+    border-radius: 8px;
+  }
+  .spoty-ui.native-desktop .spoty-transport [aria-label="Play/Pause"] {
+    width: 36px;
+    height: 36px;
+    border-radius: 50% !important;
+    background: var(--desk-active);
+    box-shadow: none;
+  }
+  .spoty-ui.native-desktop .spoty-transport-timeline {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    gap: clamp(5px, .7vw, 10px);
+  }
+  .spoty-ui.native-desktop .spoty-transport-timeline > span {
+    width: auto;
+    min-width: 2rem;
+    white-space: nowrap;
+  }
+  .spoty-ui.native-desktop .spoty-transport-timeline > span { color: var(--desk-muted); }
+  .spoty-ui.native-desktop .spoty-transport .spoty-scrub { min-height: 24px; }
+  .spoty-ui.native-desktop .spoty-transport .spoty-scrub > div:is(.h-1, .h-1\.5, .h-\[2px\]) {
+    background-color: #ffffff63;
+  }
+  .spoty-ui.native-desktop .spoty-transport .spoty-scrub > div.h-3\.5 > svg stop:last-child { stop-opacity: .38; }
+  .spoty-ui.native-desktop .spoty-transport-extras { gap: clamp(2px, .5vw, 8px); }
+  .spoty-ui.native-desktop .spoty-transport-volume {
+    width: clamp(74px, 9.5vw, 136px);
+    flex-shrink: 1;
+    min-width: 72px;
+  }
+  .spoty-ui.native-desktop .spoty-transport :is(button, [role=slider]):focus-visible,
+  .spoty-ui.native-desktop .spoty-now-playing :is(button, a, [tabindex]):focus-visible,
+  .spoty-ui.native-desktop .desktop-library :is(button, input):focus-visible {
+    outline: 2px solid var(--desk-active);
+    outline-offset: 2px;
+  }
+  .spoty-ui.native-desktop button[aria-label="Музыкальная карточка"] {
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    background: var(--desk-surface);
+  }
+  .spoty-ui.native-desktop button[aria-label="Музыкальная карточка"] .animate-ping { animation: none; }
+}
+
+@media (width > 1180px) {
+  /* Keep the 36px playback row and 24px scrub hit area, not their legacy outer padding. */
+  .spoty-ui.native-desktop .spoty-transport-center { padding-block: 0; }
+}
+
+@media (min-width: 768px) and (max-width: 1180px) {
+  .spoty-ui.native-desktop { --desk-transport: 80px; }
+
+  /* Split only the secondary actions into two rows. All actions keep their DOM and tab order. */
+  .spoty-ui.native-desktop .spoty-transport-desktop {
+    grid-template-columns: minmax(142px, 1fr) minmax(206px, 1.65fr) minmax(184px, .75fr);
+  }
+  .spoty-ui.native-desktop .spoty-transport .spoty-transport-extras {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(34px, 1fr));
+    grid-template-rows: repeat(2, 34px);
+    align-content: center;
+    align-items: center;
+    justify-items: end;
+    gap: 2px 6px;
+  }
+  .spoty-ui.native-desktop .spoty-transport-extras > button:nth-of-type(1) { grid-area: 1 / 2; }
+  .spoty-ui.native-desktop .spoty-transport-extras > button:nth-of-type(2) { grid-area: 1 / 3; }
+  .spoty-ui.native-desktop .spoty-transport-extras > button[aria-haspopup=menu] { grid-area: 1 / 4; }
+  .spoty-ui.native-desktop .spoty-transport-extras > .spoty-transport-expand { grid-area: 2 / 4; }
+  .spoty-ui.native-desktop .spoty-transport-extras > .spoty-transport-volume {
+    grid-area: 2 / 1 / 3 / 4;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 960px) {
+  /* Two rows of track metadata and actions need their existing focus-ring clearance. */
+  .spoty-ui.native-desktop { --desk-transport: 84px; }
+
+  .spoty-ui.native-desktop .spoty-transport-track {
+    display: grid;
+    grid-template-columns: 44px 36px minmax(36px, 1fr);
+    grid-template-areas: "art meta meta" "art like dislike";
+    align-content: center;
+    justify-items: start;
+    row-gap: 2px;
+  }
+  .spoty-ui.native-desktop .spoty-transport-track > .spoty-transport-art {
+    grid-area: art;
+    width: 44px;
+    height: 44px;
+  }
+  .spoty-ui.native-desktop .spoty-transport-meta { grid-area: meta; width: 100%; }
+  .spoty-ui.native-desktop .spoty-transport-like { grid-area: like; }
+  .spoty-ui.native-desktop .spoty-transport-track > button[aria-pressed]:not(.spoty-transport-like) { grid-area: dislike; }
+  .spoty-ui.native-desktop .spoty-transport-track > button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 4px;
+    border-radius: 8px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  /* Flyout content sits over album art, so use an opaque reading surface. */
+  .spoty-ui.native-desktop .spoty-now-playing.spoty-now-playing { background: #171a1d; }
+}
+
+@media (min-width: 1280px) {
+  .spoty-ui.native-desktop .spoty-panel-open { margin-right: calc(var(--spoty-panel-width) + var(--desk-gutter)); }
+  .spoty-ui.native-desktop .spoty-now-playing.spoty-now-playing { box-shadow: none; }
+  .spoty-ui.native-desktop .desktop-library {
+    top: calc(var(--client-header-height, 60px) + var(--desk-gutter));
+    align-self: flex-start;
+    width: clamp(202px, 15.7vw, 232px);
+    height: calc(100dvh - var(--client-header-height, 60px) - var(--desk-transport) - 2 * var(--desk-gutter));
+    margin: var(--desk-gutter) 0 var(--desk-gutter) var(--desk-gutter);
+    padding: 12px 8px 16px;
+    border: 0;
+    border-radius: var(--desk-radius);
+    background: var(--desk-surface);
+    backdrop-filter: none;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
+  .spoty-ui.native-desktop .desktop-library-heading { margin: 0 4px 8px; }
+  .spoty-ui.native-desktop .desktop-library-heading button:first-child { font-size: 14px; font-weight: 650; }
+  .spoty-ui.native-desktop .desktop-library-heading button:last-child { padding: 8px; border-radius: 7px; }
+  .spoty-ui.native-desktop .desktop-library-search { margin: 0 4px 12px; background: var(--desk-control); }
+  .spoty-ui.native-desktop .library-shortcut {
+    min-height: 48px;
+    padding: 6px 7px;
+    gap: 9px;
+    border-radius: 8px;
+    text-align: left;
+  }
+  .spoty-ui.native-desktop .library-shortcut[aria-current=page] {
+    background: var(--desk-accent-wash);
+    box-shadow: inset 2px 0 var(--desk-active);
+  }
+  .spoty-ui.native-desktop .library-shortcut > :first-child { width: 36px; height: 36px; flex-shrink: 0; }
+  .spoty-ui.native-desktop .library-shortcut strong { font-size: 13px; font-weight: 600; }
+  .spoty-ui.native-desktop .library-shortcut strong + span { font-size: 11px; color: var(--desk-muted); }
+  .spoty-ui.native-desktop .desktop-library-heart { background: var(--desk-accent-wash); color: var(--desk-active); }
+  .spoty-ui.native-desktop .desktop-library-heart svg { width: 18px; height: 18px; }
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: reduce) {
+  .spoty-ui.native-desktop :is(.spoty-main, .spoty-now-playing, .spoty-transport) { transition: none; }
+  .spoty-ui.native-desktop .spoty-side-head span[class*="animate-"] { animation: none; }
+}

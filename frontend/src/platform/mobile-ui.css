@@ -1,0 +1,103 @@
+/* Phone presentation only; playback and native navigation contracts are unchanged. */
+.spoty-mobile-overflow-entry, .spoty-mobile-queue-tab { display: none; }
+@media (max-width: 767px) {
+  :root.spoty-ui {
+    --spoty-mobile-safe-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px));
+    --spoty-mobile-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+    --spoty-mobile-frame: #1b1e20; --spoty-mobile-panel: #202426; --spoty-mobile-edge: #ffffff19;
+    --spoty-mobile-text: #f5f5f4; --spoty-mobile-muted: #b7bcbe; --spoty-mobile-accent: var(--accent-color, #1DB954);
+    scroll-padding-bottom: calc(var(--mobile-nav-offset, 72px) + 76px);
+  }
+  .spoty-mobile-nav {
+    inset: auto 0 0; background: var(--spoty-mobile-frame); border-top: 1px solid var(--spoty-mobile-edge);
+    padding: 3px 8px max(5px, var(--spoty-mobile-safe-bottom));
+  }
+  .spoty-mobile-nav-items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+  .spoty-mobile-nav button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; min-width: 0; min-height: 52px; border-radius: 10px;
+    color: var(--spoty-mobile-muted); font: inherit; font-size: .6875rem; line-height: 1.15;
+  }
+  .spoty-mobile-nav button span { max-width: 100%; padding-inline: 3px; text-align: center; overflow-wrap: anywhere; }
+  .spoty-mobile-nav button[aria-current=page] { background: #ffffff11; color: var(--spoty-mobile-text); font-weight: 700; }
+  .spoty-mobile-nav button[aria-current=page] svg { color: var(--spoty-mobile-accent); }
+  .spoty-mobile-nav[data-nav-style=compact] button { min-height: 44px; gap: 2px; }
+  .spoty-mobile-nav[data-nav-style=floating] {
+    inset-inline: max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px));
+    bottom: max(8px, var(--spoty-mobile-safe-bottom)); margin-inline: auto; max-width: 420px;
+    border: 1px solid var(--spoty-mobile-edge); border-radius: 16px; padding: 4px; box-shadow: 0 8px 24px #0006;
+  }
+  .spoty-ui .spoty-transport { background: var(--spoty-mobile-panel); border-color: var(--spoty-mobile-edge); }
+  .spoty-mobile-mini-row { display: flex; align-items: center; padding: 6px; gap: 4px; min-height: 58px; }
+  .spoty-mobile-mini-info { flex: 1; min-width: 0; display: grid; grid-template: 1fr 1fr / 44px minmax(0, 1fr); column-gap: 8px; }
+  .spoty-mobile-mini-open {
+    grid-area: 1 / 1 / 3 / 3; min-width: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px;
+    align-items: start; text-align: start; border-radius: 8px; color: var(--spoty-mobile-text); min-height: 44px;
+  }
+  .spoty-mobile-mini-open img { width: 44px; height: 44px; object-fit: cover; background: #292e30; border-radius: 8px; }
+  .spoty-mobile-mini-open > span {
+    display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    font-weight: 700; font-size: .875rem; line-height: 1.25; padding-top: 3px;
+  }
+  .spoty-mobile-mini-artist {
+    grid-area: 2 / 2; z-index: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    font-size: .75rem; color: var(--spoty-mobile-muted); pointer-events: none;
+  }
+  .spoty-mobile-mini-artist button { pointer-events: auto; }
+  .spoty-mobile-mini-actions { flex: none; display: flex; }
+  .spoty-mobile-mini-actions button, .spoty-mobile-player-transport button,
+  .spoty-mobile-player-dismiss, .spoty-mobile-player-more, .spoty-mobile-queue-header button, .spoty-mobile-similar-queue {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-radius: 12px;
+  }
+  .spoty-mobile-mini-actions button[aria-pressed=true] { color: var(--spoty-mobile-accent); }
+  .spoty-mobile-mini-actions .spoty-mobile-play { background: var(--spoty-mobile-text); color: #141615; border-radius: 999px; }
+  .spoty-mobile-mini-progress { background: var(--spoty-mobile-accent); }
+
+  .spoty-ui .spoty-mobile-fullscreen {
+    padding: calc(var(--spoty-mobile-safe-top) + 8px) max(16px, env(safe-area-inset-right, 0px))
+      calc(var(--spoty-mobile-safe-bottom) + 12px) max(16px, env(safe-area-inset-left, 0px));
+  }
+  .spoty-mobile-player-header { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; }
+  .spoty-mobile-player-dismiss, .spoty-mobile-player-utilities { margin: 0; }
+  .spoty-mobile-overflow-inline, .spoty-mobile-player-brand, .spoty-mobile-queue-inline { display: none; }
+  .spoty-mobile-overflow-entry, .spoty-mobile-queue-tab { display: flex; }
+  .spoty-mobile-player-menu {
+    top: 100%; background: var(--spoty-mobile-panel); border-color: var(--spoty-mobile-edge);
+    max-width: calc(100vw - 32px); overscroll-behavior: contain;
+  }
+  .spoty-mobile-player-menu button, .spoty-mobile-player-footer button { min-height: 44px; }
+  .spoty-mobile-player-tabs { background: #202426e8; border: 1px solid var(--spoty-mobile-edge); }
+  .spoty-mobile-player-tabs button { min-height: 44px; min-width: 0; color: var(--spoty-mobile-muted); font-size: .8125rem; line-height: 1.2; }
+  .spoty-mobile-player-tabs button svg { flex: none; width: 14px; }
+  .spoty-mobile-player-tabs button[aria-pressed=true] { color: var(--spoty-mobile-text); background: #ffffff19; }
+  .spoty-mobile-player-tabs button[aria-pressed=true] svg { color: var(--spoty-mobile-accent); }
+  .spoty-mobile-player-controls .spoty-scrub { min-height: 36px; }
+  .spoty-mobile-player-transport button[aria-pressed=true] { color: var(--spoty-mobile-accent); }
+  .spoty-mobile-player-transport button:nth-child(3) { border-radius: 999px; }
+  .spoty-mobile-similar-queue { opacity: 1; }
+  .spoty-queue {
+    max-height: calc(100dvh - var(--spoty-mobile-safe-top) - 8px); height: min(81dvh, 760px);
+    padding: 12px 16px calc(var(--spoty-mobile-safe-bottom) + 12px); border-radius: 20px 20px 0 0;
+    background: var(--spoty-mobile-frame);
+  }
+  .spoty-mobile-queue-header { padding-bottom: 8px; }
+  .spoty-mobile-queue-list { overscroll-behavior: contain; }
+  .spoty-mobile-queue-track { min-height: 48px; border-radius: 8px; }
+  .spoty-queue .queue-control { width: 44px; }
+  :is(.spoty-mobile-nav, .spoty-mobile-mini, .spoty-mobile-fullscreen, .spoty-queue) button:focus-visible {
+    outline: 2px solid var(--spoty-mobile-accent); outline-offset: -2px;
+  }
+}
+@media (max-width: 380px) {
+  .spoty-mobile-player-tabs button { gap: 3px; font-size: .75rem; }
+  .spoty-mobile-player-tabs button svg { width: 12px; }
+}
+@media (max-width: 767px) and (max-height: 620px) {
+  .spoty-mobile-fullscreen .spoty-player-art { min-height: 110px; }
+  .spoty-mobile-fullscreen .spoty-player-art > div:not(.spoty-fullscreen-canvas) { max-height: min(30dvh, 190px); width: min(100%, 30dvh, 190px); }
+  .spoty-mobile-player-tabs { margin-bottom: 6px; }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  :is(.spoty-mobile-nav, .spoty-mobile-mini, .spoty-mobile-fullscreen, .spoty-queue),
+  :is(.spoty-mobile-nav, .spoty-mobile-mini, .spoty-mobile-fullscreen, .spoty-queue) button { animation: none; transition: none; }
+}

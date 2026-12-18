@@ -44,6 +44,22 @@ export const MixCard: React.FC<MixCardProps> = ({ mix, onClick, onPlay, compact 
     ? playingContext.id === mix.id && playingContext.query === (mix.query || mix.title)
     : activeContextUri === mix.id && !mix.query;
   const isThisPlaying = isCurrentMix && isPlaying;
+  const tile = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!compact || !tile.current || isCurrentMix || !mix.query || !window.IntersectionObserver) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const observer = new IntersectionObserver(([entry]) => {
+      clearTimeout(timer);
+      if (entry.intersectionRatio >= 0.6) {
+        timer = setTimeout(() => {
+          void warmMixStart({ id: mix.id, query: mix.query });
+          observer.disconnect();
+        }, 650 + Math.max(0, tile.current?.offsetLeft || 0));
+      }
+    }, { threshold: 0.6 });
+    observer.observe(tile.current);
+    return () => { observer.disconnect(); clearTimeout(timer); };
+  }, [compact, isCurrentMix, mix.id, mix.query]);
 
   const displayTitle = language === 'en' && mix.title_en ? mix.title_en : mix.title;
   const displaySubtitle = language === 'en' && mix.subtitle_en ? mix.subtitle_en : mix.subtitle;
@@ -76,12 +92,14 @@ export const MixCard: React.FC<MixCardProps> = ({ mix, onClick, onPlay, compact 
     }
   };
 
-  if (compact) return <div className="spoty-daily-tile" style={{ borderInlineStartColor: bannerColor }}
+  if (compact) return <div ref={tile} className="spoty-daily-tile" style={{ "--mix-color": bannerColor } as React.CSSProperties}
     onPointerEnter={e => { if (e.pointerType === 'mouse' && !isCurrentMix && onPlay && mix.query) warmTimer.current = setTimeout(() => void warmMixStart(mix), 350); }}
     onPointerLeave={() => clearTimeout(warmTimer.current)}>
     <button type="button" className="spoty-daily-open" onClick={handleClick}>
-      {mix.cover_url && <img src={mix.cover_url} loading="lazy" alt="" />}
-      <span className="min-w-0"><strong className="block truncate">{displayTitle}</strong>
+      {mix.cover_url
+        ? <img className="spoty-daily-cover" src={mix.cover_url} loading="lazy" alt="" />
+        : <span className="spoty-daily-cover" aria-hidden="true" />}
+      <span className="spoty-daily-copy"><strong className="block truncate">{displayTitle}</strong>
         <span className="block text-xs truncate text-zinc-400 mt-1">{displaySubtitle}</span></span>
     </button>
     <button type="button" className="spoty-daily-play" aria-pressed={isThisPlaying} disabled={isLoading}
@@ -93,69 +111,40 @@ export const MixCard: React.FC<MixCardProps> = ({ mix, onClick, onPlay, compact 
 
   return (
     <div
-      onClick={handleClick}
       onPointerEnter={event => {
         if (event.pointerType === 'mouse' && onPlay && !isCurrentMix && mix.query && !mix.is_liked_songs) {
           warmTimer.current = setTimeout(() => void warmMixStart(mix), 350);
         }
       }}
       onPointerLeave={() => clearTimeout(warmTimer.current)}
-      className="group relative flex flex-col p-2.5 rounded-xl bg-white/[0.025] hover:bg-white/[0.08] active:bg-[#303030] transition-all duration-200 cursor-pointer select-none"
+      className="mix-art-card group relative min-w-0"
     >
-      {/* Artwork with Spotify Mix colored badge */}
-      <div className="relative aspect-square w-full rounded-lg overflow-hidden mb-2 bg-[#202020] shadow-md">
+      <div className="mix-art-media">
         {mix.cover_url ? (
           <img
             src={mix.cover_url}
-            alt={displayTitle}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            alt=""
+            className="w-full h-full object-cover"
             loading="lazy"
           />
         ) : (
-          <div className="w-full h-full bg-gradient-to-br from-zinc-800 to-zinc-900 flex items-center justify-center p-3 text-center">
-            <span className="text-sm font-bold text-zinc-300 line-clamp-2">{displayTitle}</span>
+          <div className="mix-art-placeholder" aria-hidden="true">
+            <span className="line-clamp-2">{displayTitle}</span>
           </div>
         )}
 
-        {/* Top left Spotify badge */}
-        <div className="absolute top-2 left-2 w-3.5 h-3.5 rounded-full bg-black/60 backdrop-blur-sm flex items-center justify-center">
-          <span className="w-2 h-2 rounded-full bg-[#1DB954]" />
-        </div>
-
-        {/* Bottom Banner Badge (Spotify Mix Style) */}
-        {mix.banner_text && (
-          <div
-            className="absolute bottom-2 left-0 right-0 px-2 py-1 text-black font-extrabold text-xs tracking-tight truncate shadow-md"
-            style={{ backgroundColor: bannerColor }}
-          >
-            {mix.banner_text}
-          </div>
-        )}
-
-        {/* Floating Green Play Button with instant feedback */}
-        <button
-          onClick={handlePlayClick}
-          disabled={isLoading}
-          className={`absolute right-2 bottom-2 w-10 h-10 rounded-full bg-[#1DB954] hover:bg-[#1ed760] hover:scale-105 active:scale-95 text-black shadow-xl flex items-center justify-center transition-all duration-200 z-10 ${
-            isThisPlaying ? 'opacity-100 sm:opacity-100 scale-100' : 'opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
-          }`}
-          aria-label={isThisPlaying ? "Pause Mix" : "Play Mix"}
-        >
-          {isLoading ? (
-            <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
-          ) : isThisPlaying ? (
-            <Pause size={18} className="fill-black" />
-          ) : (
-            <Play size={20} className="fill-black translate-x-0.5" />
-          )}
+        <button type="button" className="mix-art-play" onClick={handlePlayClick}
+          disabled={isLoading} aria-pressed={isThisPlaying}
+          aria-label={`${isThisPlaying ? (language === 'en' ? 'Pause' : 'Пауза') : (language === 'en' ? 'Play' : 'Включить')} · ${displayTitle}`}>
+          {isLoading ? <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" /> :
+            isThisPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
         </button>
       </div>
 
-      <h3 className="text-sm font-bold text-white truncate mb-1">{displayTitle}</h3>
-      {/* Subtitle / Artist list */}
-      <p className="text-xs text-zinc-400 line-clamp-2 leading-snug font-normal mt-0.5">
-        {displaySubtitle}
-      </p>
+      <h3 className="mix-art-title truncate">{displayTitle}</h3>
+      <p className="mix-art-subtitle line-clamp-2">{displaySubtitle}</p>
+      <button type="button" className="mix-art-open" onClick={handleClick}
+        aria-label={`${language === 'en' ? 'Open' : 'Открыть'} · ${displayTitle}`} />
     </div>
   );
 };

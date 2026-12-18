@@ -1,11 +1,13 @@
 import { useSettingsStore } from '../store/settingsStore';
 import React, { useState } from 'react';
-import { Plus, Heart, Music, Search } from 'lucide-react';
+import { Plus, Heart, Music, Search, UsersRound } from 'lucide-react';
 import { useUserStore } from '../store/userStore';
 import { SyncModal } from '../components/auth/SyncModal';
 import { Modal } from '../components/ui/Modal';
 import { useTelegram } from '../hooks/useTelegram';
 import { ArtistCard } from '../components/cards/ArtistCard';
+import { LikedSongsArt } from '../components/cards/LikedSongsArt';
+import { useNavigationStore } from '../store/navigationStore';
 import { TrackRow } from '../components/cards/TrackRow';
 import { DislikeButton } from '../components/player/DislikeButton';
 import { OfflinePanel } from '../components/player/OfflinePanel';
@@ -29,6 +31,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
   const isSignedIn = !!user && user.telegram_id !== 999999999;
   const playlists = useUserStore((state) => state.playlists);
   const favorites = useUserStore((state) => state.favorites);
+  const likedOpen = useNavigationStore(state => state.currentView.type === 'liked_songs');
   const dislikes = useUserStore(s => s.dislikes);
   const mutedArtists = useUserStore(s => s.mutedArtists);
   const toggleMixArtist = useUserStore(s => s.toggleMixArtist);
@@ -71,23 +74,23 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
   };
 
   return (
-    <div className="p-4 md:p-6 lg:p-8 space-y-6 pb-36 md:pb-28 select-none animate-fade-in">
+    <div className="spoty-library-page spoty-discovery discovery-page p-4 md:p-6 lg:p-8 space-y-6 pb-36 md:pb-28 select-none animate-fade-in">
       {/* Header with Title and Create Button */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Медиатека</h1>
+      <header className="discovery-header discovery-header-split">
+        <h1 className="discovery-title">{t('library')}</h1>
         <button
           onClick={() => {
             haptic.impact('light');
             if (isSignedIn) setIsModalOpen(true); else setSyncOpen(true);
           }}
-          className="min-h-11 flex items-center px-3 rounded-full bg-white/10 text-white transition"
+          className="discovery-action inline-flex items-center gap-1"
           aria-label="Создать плейлист"
         >
           <Plus size={20} /><span className="text-sm font-semibold ml-1">Создать плейлист</span>
         </button>
-      </div>
+      </header>
 
-      <label className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-3 focus-within:bg-white/[0.16]">
+      <label className="discovery-search flex items-center gap-3 px-4 py-3">
         <Search size={18} aria-hidden="true" />
         <input type="search" aria-label="Поиск в медиатеке" placeholder="Трек, исполнитель или плейлист"
           value={query} onChange={e => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
@@ -100,56 +103,47 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
             <ArtistCard key={artist.id} artist={artist} onClick={onSelectArtist} />)}</div></section>}
         {!!visiblePlaylists.length && <section><h2 className="mb-2 font-bold">{t('playlists')}</h2>{visiblePlaylists.map(pl =>
           <button key={pl.id} className="block w-full p-3 text-left rounded-lg hover:bg-white/10" onClick={() => onSelectPlaylist(pl.id)}>{pl.title}</button>)}</section>}
-        {!matchingTracks.length && !visibleArtists.length && !visiblePlaylists.length && <p role="status" className="text-zinc-400">В медиатеке ничего не найдено.</p>}
+        {!matchingTracks.length && !visibleArtists.length && !visiblePlaylists.length && <p role="status" className="discovery-state discovery-state-empty">В медиатеке ничего не найдено.</p>}
       </div> : <>
       <OfflinePanel />
       {/* Mini Stats */}
       <div className="hidden sm:grid grid-cols-3 gap-2">
         {[
-          { value: favorites.length, label: 'Лайков', icon: '❤️' },
-          { value: playlists.length, label: 'Плейлистов', icon: '🎵' },
-          { value: followedArtists.length, label: 'Артистов', icon: '⭐' },
+          { value: favorites.length, label: 'Лайков', icon: Heart },
+          { value: playlists.length, label: 'Плейлистов', icon: Music },
+          { value: followedArtists.length, label: 'Артистов', icon: UsersRound },
         ].map((stat) => (
-          <div key={stat.label} className="bg-white/5 border border-white/8 rounded-xl p-3 text-center">
-            <div className="text-lg mb-0.5">{stat.icon}</div>
-            <div className="text-xl font-extrabold text-white">{stat.value}</div>
-            <div className="text-[10px] text-zinc-400 font-medium">{stat.label}</div>
+          <div key={stat.label} className="discovery-stat">
+            <stat.icon size={16} aria-hidden="true" className="discovery-stat-icon" />
+            <div className="discovery-stat-value">{stat.value}</div>
+            <div className="discovery-meta">{stat.label}</div>
           </div>
         ))}
       </div>
 
       {/* Filter Chips */}
-      <div className="flex gap-2">
+      <div className="discovery-chips">
         <button
           onClick={() => {
             haptic.selection();
             setActiveTab('playlists');
           }}
-          className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-            activeTab === 'playlists'
-              ? 'bg-white text-black font-bold'
-              : 'bg-[#242424] text-zinc-300 hover:bg-[#2e2e2e]'
-          }`}
+          type="button" aria-pressed={activeTab === 'playlists'} className="discovery-chip"
         >{t('playlists')}</button>
         <button
           onClick={() => {
             haptic.selection();
             setActiveTab('artists');
           }}
-          className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-            activeTab === 'artists'
-              ? 'bg-white text-black font-bold'
-              : 'bg-[#242424] text-zinc-300 hover:bg-[#2e2e2e]'
-          }`}
+          type="button" aria-pressed={activeTab === 'artists'} className="discovery-chip"
         >
           {t('artists')} ({followedArtists.length})
         </button>
+        <button type="button" onClick={() => setActiveTab(activeTab === 'hidden' ? 'playlists' : 'hidden')}
+          aria-pressed={activeTab === 'hidden'} className="discovery-chip">
+          Скрытые ({dislikes.length + mutedArtists.length})
+        </button>
       </div>
-
-      <button onClick={() => setActiveTab(activeTab === 'hidden' ? 'playlists' : 'hidden')}
-        className={`min-h-11 px-4 rounded-full text-sm transition ${activeTab === 'hidden' ? 'bg-white text-black' : 'bg-white/5 text-zinc-300 hover:bg-white/10'}`}>
-        Скрытые ({dislikes.length + mutedArtists.length})
-      </button>
 
       {activeTab === 'hidden' && <section className="space-y-3">
         <h2 className="text-lg font-bold">Не предлагать в рекомендациях</h2>
@@ -168,58 +162,51 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       {activeTab === 'playlists' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
           {/* Prominent Liked Songs Tile */}
-          <div
+          <button type="button"
             onClick={() => {
               haptic.impact('light');
               onSelectLikedSongs();
             }}
-            className="flex items-center gap-3.5 p-2 rounded-xl hover:bg-white/5 active:bg-white/10 transition cursor-pointer select-none"
+            aria-current={likedOpen ? 'page' : undefined}
+            className="spoty-liked-shortcut discovery-row flex w-full items-center gap-3 text-left"
           >
-            <div className="w-16 h-16 rounded-lg bg-gradient-to-br from-indigo-700 via-purple-700 to-pink-700 flex items-center justify-center shadow-lg flex-shrink-0">
-              <Heart size={28} className="text-white fill-white" />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <h3 className="text-base font-bold text-white truncate">{t('liked_songs')}</h3>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Плейлист · Треков: {favorites.length}
-              </p>
-            </div>
-          </div>
+            <LikedSongsArt />
+            <span className="min-w-0 flex flex-col">
+              <span className="discovery-row-title truncate">{t('liked_songs')}</span>
+              <span className="discovery-meta truncate">Плейлист · Треков: {favorites.length}</span>
+            </span>
+          </button>
 
           {/* User Created Playlists */}
           {playlists.map((pl) => (
-            <div
+            <button type="button"
               key={pl.id}
               onClick={() => {
                 haptic.impact('light');
                 onSelectPlaylist(pl.id);
               }}
-              className="flex items-center gap-3.5 p-2 rounded-xl hover:bg-white/5 active:bg-white/10 transition cursor-pointer select-none"
+              className="discovery-row flex w-full items-center gap-3 text-left"
             >
-              <div className="w-16 h-16 rounded-lg bg-[#242424] flex items-center justify-center overflow-hidden flex-shrink-0 shadow">
+              <span className="discovery-art flex items-center justify-center overflow-hidden" aria-hidden="true">
                 {pl.cover_url ? (
                   <img
                     src={pl.cover_url}
-                    alt={pl.title}
+                    alt=""
                     className="w-full h-full object-cover"
                   />
                 ) : (
                   <Music size={28} className="text-zinc-600" />
                 )}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <h3 className="text-base font-semibold text-white truncate">{pl.title}</h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Плейлист · Треков: {pl.track_count || 0}
-                </p>
-              </div>
-            </div>
+              </span>
+              <span className="min-w-0 flex flex-col">
+                <span className="discovery-row-title truncate">{pl.title}</span>
+                <span className="discovery-meta truncate">Плейлист · Треков: {pl.track_count || 0}</span>
+              </span>
+            </button>
           ))}
 
           {playlists.length === 0 && (
-            <div className="py-12 text-center text-zinc-500">
+            <div className="discovery-state discovery-state-empty">
               <Music size={36} className="mx-auto mb-2 opacity-50" />
               <p className="font-semibold text-sm">Создайте первый плейлист</p>
               <p className="text-xs mt-1">Нажмите «Создать плейлист», чтобы собрать любимую музыку</p>
@@ -232,14 +219,14 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       {activeTab === 'artists' && (
         <div>
           {followedArtists.length === 0 ? (
-            <div className="py-16 text-center text-zinc-500">
+            <div className="discovery-state discovery-state-empty">
               <p className="font-semibold text-sm">Здесь появятся ваши исполнители</p>
               <p className="text-xs mt-1">Найдите исполнителя в поиске и нажмите «Подписаться»</p>
             </div>
           ) : visibleArtists.length === 0 ? (
             <p className="py-8 text-center text-sm text-zinc-400">Исполнители не найдены.</p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
+            <div className="discovery-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
               {visibleArtists.map((artist) => (
                 <ArtistCard
                   key={artist.id}

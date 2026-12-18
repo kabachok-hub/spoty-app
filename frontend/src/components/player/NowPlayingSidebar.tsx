@@ -12,7 +12,6 @@ import {
   FileText,
   Info,
   Check,
-  Sparkles,
   Download,
   ListPlus,
   Disc,
@@ -153,6 +152,8 @@ export const NowPlayingSidebar: React.FC = () => {
 
   const panel = (
     <aside
+      aria-label="Карточка трека"
+      data-panel-open={isOpen}
       className={`spoty-now-playing hidden md:flex fixed top-14 right-0 bottom-[84px] z-30 flex-col
         w-80 lg:w-[340px]
         bg-[#141414]/98 backdrop-blur-2xl border-l border-white/10 shadow-[-12px_0_30px_rgba(0,0,0,0.7)]
@@ -160,9 +161,10 @@ export const NowPlayingSidebar: React.FC = () => {
         transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)]
         ${isOpen ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'}`}
     >
+      {isOpen && currentTrack?.cover_url && <img key={currentTrack.cover_url} src={currentTrack.cover_url} alt="" className="panel-wash" />}
       {isOpen && <SidebarResize />}
       {/* ── Top Header ── */}
-      <div className={`flex items-center justify-between px-4 py-3 flex-shrink-0 ${canvas ? 'absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/75 via-black/30 to-transparent' : 'border-b border-white/10 bg-black/20'}`}>
+      <div className={`spoty-side-head flex items-center justify-between px-4 py-3 flex-shrink-0 ${canvas ? 'absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/75 via-black/30 to-transparent' : 'border-b border-white/10 bg-black/20'}`}>
         <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
           {isPlaying ? (
             <div className="flex items-end gap-0.5 h-3.5 w-3 flex-shrink-0">
@@ -174,12 +176,10 @@ export const NowPlayingSidebar: React.FC = () => {
             <Disc size={16} className="text-[#1DB954] flex-shrink-0" />
           )}
           <div className="min-w-0 flex-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#1DB954] block leading-none truncate">
-              {activeMix ? `Микс • ${activeMix.title}` : currentTrack ? 'Сейчас играет' : 'Карточка трека'}
-            </span>
-            <h2 className="text-xs font-bold text-white truncate mt-0.5">
-              {currentTrack ? canvas ? <ArtistNames track={currentTrack} /> : currentTrack.title : 'Плеер Spoty'}
+            <h2 className="text-xs font-bold text-white truncate">
+              {currentTrack ? 'Сейчас играет' : 'Карточка трека'}
             </h2>
+            {activeMix && <span className="spoty-side-status block truncate mt-1 text-[11px] font-medium text-zinc-400">{activeMix.title}</span>}
           </div>
         </div>
 
@@ -197,7 +197,7 @@ export const NowPlayingSidebar: React.FC = () => {
       {!currentTrack ? (
         /* Empty State when no track is currently selected */
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4">
-          <div className="relative w-28 h-28 rounded-full bg-gradient-to-tr from-[#121212] via-[#242424] to-[#181818] border-2 border-zinc-700/50 flex items-center justify-center shadow-2xl animate-spin-slow">
+          <div aria-hidden="true" className="spoty-side-empty-visual relative w-28 h-28 rounded-full bg-gradient-to-tr from-[#121212] via-[#242424] to-[#181818] border-2 border-zinc-700/50 flex items-center justify-center shadow-2xl animate-spin-slow">
             <div className="w-10 h-10 rounded-full bg-[#1DB954]/20 border border-[#1DB954]/40 flex items-center justify-center">
               <Disc size={20} className="text-[#1DB954]" />
             </div>
@@ -217,7 +217,7 @@ export const NowPlayingSidebar: React.FC = () => {
               setActiveTabNav('charts');
               setOpen(false);
             }}
-            className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black text-xs font-bold shadow-lg shadow-[#1DB954]/20 active:scale-95 transition"
+            className="spoty-side-empty-action flex items-center gap-2 px-4 py-2 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black text-xs font-bold shadow-lg shadow-[#1DB954]/20 active:scale-95 transition"
           >
             <TrendingUp size={14} />
             <span>Открыть Чарты</span>
@@ -225,12 +225,12 @@ export const NowPlayingSidebar: React.FC = () => {
         </div>
       ) : (
         /* Track Loaded Content */
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+        <div className="spoty-side-scroll flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
           {/* Album Artwork: Vinyl Record Mode or Square Cover */}
           {canvas ? <div className="-mx-4 -mt-4" data-testid="canvas-hero">
             <TrackCanvas src={canvas} cover={currentTrack.cover_url || ''} title={currentTrack.title} playing={isPlaying}>
               <div className="spoty-sidebar-canvas-title absolute inset-x-0 bottom-0 px-5 pb-4 pt-16">
-                <h1 className="text-[23px] leading-tight font-extrabold text-white break-words line-clamp-2 drop-shadow-sm">{currentTrack.title}</h1>
+                <h3 className="text-[23px] leading-tight font-extrabold text-white break-words line-clamp-2 drop-shadow-sm">{currentTrack.title}</h3>
                 <span className="mt-2 max-w-full text-left text-sm font-medium text-white/85 line-clamp-2"><ArtistNames track={currentTrack} /></span>
               </div>
             </TrackCanvas>
@@ -262,7 +262,7 @@ export const NowPlayingSidebar: React.FC = () => {
             </div>
           ) : (
             <div
-              className={`relative aspect-square w-full rounded-2xl overflow-hidden shadow-2xl shadow-black/80 bg-[#1e1e1e] flex-shrink-0 group ${
+              className={`spoty-side-cover relative aspect-square w-full rounded-2xl overflow-hidden shadow-2xl shadow-black/80 bg-[#1e1e1e] flex-shrink-0 group ${
                 playerStyle === 'large' ? 'max-w-none' : 'max-w-[280px] mx-auto'
               }`}
             >
@@ -289,9 +289,9 @@ export const NowPlayingSidebar: React.FC = () => {
               }`}
             >
               {!canvas && <div className="min-w-0 flex-1">
-                <h1 className="text-lg font-extrabold text-white leading-tight truncate">
+                <h3 className="spoty-side-track-title text-lg font-extrabold text-white leading-tight truncate">
                   {currentTrack.title}
-                </h1>
+                </h3>
                 <div
                   className={`flex items-center gap-2 mt-1 ${
                     titleAlign === 'center'
@@ -322,8 +322,9 @@ export const NowPlayingSidebar: React.FC = () => {
 
           }
         {/* Tab Switcher: Текст / Сведения */}
-        <div className="flex bg-white/5 rounded-xl p-1 gap-1">
+        <div role="group" aria-label="Карточка трека" className="spoty-side-tabs flex bg-white/5 rounded-xl p-1 gap-1">
           <button
+            aria-pressed={activeTab === 'lyrics'}
             onClick={() => {
               haptic.selection();
               setActiveTab('lyrics');
@@ -339,6 +340,7 @@ export const NowPlayingSidebar: React.FC = () => {
           </button>
 
           <button
+            aria-pressed={activeTab === 'about'}
             onClick={() => {
               haptic.selection();
               setActiveTab('about');
@@ -371,7 +373,7 @@ export const NowPlayingSidebar: React.FC = () => {
         {activeTab === 'about' && (
           <div className="space-y-3">
             {/* About Artist Card */}
-            <div className="p-4 rounded-2xl bg-[#1e1e1e]/70 border border-white/5 space-y-3">
+            <div className="spoty-side-meta p-4 rounded-2xl bg-[#1e1e1e]/70 border border-white/5 space-y-3">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                 Об исполнителе
               </span>
@@ -404,7 +406,7 @@ export const NowPlayingSidebar: React.FC = () => {
             </div>
 
             {/* Track Credits Card */}
-            <div className="p-4 rounded-2xl bg-[#1e1e1e]/70 border border-white/5 space-y-2.5 text-xs text-left">
+            <div className="spoty-side-meta p-4 rounded-2xl bg-[#1e1e1e]/70 border border-white/5 space-y-2.5 text-xs text-left">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
                 Сведения о треке
               </span>
@@ -440,13 +442,6 @@ export const NowPlayingSidebar: React.FC = () => {
                 </span>
               </div>
 
-              <div className="flex items-center justify-between py-1 text-zinc-400">
-                <span>Качество звука:</span>
-                <span className="text-[#1DB954] font-bold flex items-center gap-1">
-                  <Sparkles size={12} />
-                  HQ Audio 192 kbps
-                </span>
-              </div>
             </div>
           </div>
         )}
