@@ -1,3 +1,4 @@
+import { heartFeedback } from '../../platform/heartFeedback';
 import { ArtistNames } from '../player/ArtistNames';
 import { trackShareUrl } from '../../platform/publicSite';
 import { refreshRecording } from '../../hooks/refreshRecording';
@@ -64,6 +65,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
 
   const handleLikeClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    heartFeedback(e.currentTarget, isLiked);
     haptic.notification('success');
     toggleLike(track);
   };
@@ -171,7 +173,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
         <button
           onClick={handleLikeClick}
           className="min-w-11 min-h-11 flex items-center justify-center text-zinc-400 hover:text-white transition"
-          aria-label="Like"
+          aria-label="Like" aria-pressed={isLiked}
         >
           <Heart
             size={18}

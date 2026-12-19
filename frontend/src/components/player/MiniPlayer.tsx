@@ -1,3 +1,5 @@
+import { heartFeedback } from '../../platform/heartFeedback';
+import { flushSync } from 'react-dom';
 import { TrackActionsMenu } from './TrackActionsMenu';
 import { ArtistNames } from './ArtistNames';
 import { refreshRecording } from '../../hooks/refreshRecording';
@@ -141,6 +143,7 @@ export const MiniPlayer: React.FC = () => {
 
   const handleLikeToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
+    heartFeedback(e.currentTarget, isLiked);
     haptic.notification('success');
     if (currentTrack) {
       toggleLike(currentTrack);
@@ -150,7 +153,11 @@ export const MiniPlayer: React.FC = () => {
   const handleOpenFullscreen = () => {
     if (showVolumePanel) return;
     haptic.impact('medium');
-    setFullscreen(true);
+    const doc = document as Document & { startViewTransition?: (fn: () => void) => unknown };
+    if (doc.startViewTransition && doc.documentElement.dataset.visualMode !== 'economy' &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      doc.startViewTransition(() => flushSync(() => setFullscreen(true)));
+    } else setFullscreen(true);
   };
 
   const handleVolumeToggle = (e: React.MouseEvent) => {
@@ -272,7 +279,7 @@ export const MiniPlayer: React.FC = () => {
           <button
             onClick={handleLikeToggle}
             className="spoty-transport-like p-2 text-zinc-400 hover:text-white transition rounded-full hover:bg-white/5 flex-shrink-0"
-            aria-label="Like"
+            aria-label="Like" aria-pressed={isLiked}
           >
             <Heart
               size={18}

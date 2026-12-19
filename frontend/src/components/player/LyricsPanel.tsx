@@ -96,7 +96,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     const nextTop = Math.max(0, Math.min(maxScroll, container.scrollTop + scrollAdjust));
     container.scrollTo({
       top: nextTop,
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      behavior: document.documentElement.dataset.visualMode === 'economy' || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
   }, [activeIndex, minimal, isSynced, parsedLines.length]);
 
@@ -184,11 +184,11 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                   ref={(el) => (lineRefs.current[idx] = el)}
                   onClick={() => handleLineClick(idx)}
                   aria-current={isActive ? 'time' : undefined}
-                  className={minimal ? 'spoty-fullscreen-lyric-line' : undefined}
+                  className={minimal ? 'spoty-fullscreen-lyric-line' : 'spoty-panel-line'}
                   style={minimal ? undefined : {
                     opacity: isActive ? 1 : opacity,
-                    transform: isActive ? 'scale(1.04) translateX(4px)' : 'scale(1) translateX(0px)',
-                    transition: 'opacity 600ms cubic-bezier(0.4, 0, 0.2, 1), transform 500ms cubic-bezier(0.4, 0, 0.2, 1), color 500ms ease, text-shadow 500ms ease',
+                    transform: isActive ? 'translateX(2px)' : 'scale(1) translateX(0px)',
+                    transition: 'opacity 220ms ease, transform 220ms ease, color 220ms ease, background 220ms ease',
                     textShadow: isActive ? '0 2px 12px rgba(0,0,0,.32)' : 'none',
                     color: isActive ? '#ffffff' : isPast ? '#d4d4d8' : '#e4e4e7',
                     fontSize: '1.1rem',

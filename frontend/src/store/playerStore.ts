@@ -121,6 +121,7 @@ interface PlayerState {
   ) => void;
   addToQueue: (track: Track) => void;
   playNext: (track: Track) => void;
+  reorderUpcoming: (from: number, to: number) => void;
   moveNext: (index: number) => void;
   removeFromQueue: (index: number) => void;
   pruneDislikedRecommendations: () => void;
@@ -536,6 +537,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         isPlaying: state.isPlaying, currentTime: 0, seekTarget: 0,
         duration: next.duration || 0, playToken: Date.now() });
     }
+    savePlayerState(get());
+  },
+
+  reorderUpcoming: (from, to) => {
+    const {queue, queueIndex} = get();
+    if (from === to || ![from,to].every(i => Number.isInteger(i) && i > queueIndex && i < queue.length)) return;
+    const reordered = queue.slice();
+    reordered.splice(to, 0, ...reordered.splice(from, 1));
+    queueGeneration++;
+    set({queue: reordered, autoplayPending: false});
     savePlayerState(get());
   },
 

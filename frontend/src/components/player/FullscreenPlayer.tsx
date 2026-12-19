@@ -1,3 +1,4 @@
+import { heartFeedback } from '../../platform/heartFeedback';
 import { ArtistNames, useTrackArtistCredits } from './ArtistNames';
 import { hasMutedArtist, isAutomaticMix } from '../../store/recommendationPreferences';
 import { trackShareUrl } from '../../platform/publicSite';
@@ -208,7 +209,11 @@ export const FullscreenPlayer: React.FC = () => {
   const handlePrev = () => { haptic.impact('light'); prevTrack(); };
   const handleShuffle = () => { haptic.selection(); toggleShuffle(); };
   const handleRepeat = () => { haptic.selection(); cycleRepeatMode(); };
-  const handleLike = () => { haptic.notification('success'); toggleLike(currentTrack); };
+  const handleLike = (e: React.MouseEvent) => {
+    heartFeedback(e.currentTarget, isLiked);
+    haptic.notification('success');
+    toggleLike(currentTrack);
+  };
 
   const handleShare = () => {
     haptic.impact('medium');

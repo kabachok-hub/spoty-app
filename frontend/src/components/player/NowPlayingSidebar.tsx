@@ -288,8 +288,8 @@ export const NowPlayingSidebar: React.FC = () => {
                   : 'text-left'
               }`}
             >
-              {!canvas && <div className="min-w-0 flex-1">
-                <h3 className="spoty-side-track-title text-lg font-extrabold text-white leading-tight truncate">
+              {!canvas && <div className="min-w-0 max-w-full flex-1">
+                <h3 key={currentTrack.id} title={currentTrack.title} className="spoty-side-track-title text-lg font-extrabold text-white leading-tight truncate">
                   {currentTrack.title}
                 </h3>
                 <div

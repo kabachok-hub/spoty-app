@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpToLine, X, Trash2, Sparkles } from 'lucide-react';
+import { GripVertical, ArrowUpToLine, X, Trash2, Sparkles } from 'lucide-react';
 import { usePlayerStore } from '../../store/playerStore';
 import { useTelegram } from '../../hooks/useTelegram';
 
@@ -16,6 +16,14 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
   const removeFromQueue = usePlayerStore((state) => state.removeFromQueue);
   const setQueue = usePlayerStore((state) => state.setQueue);
   const { haptic, setupBackButton } = useTelegram();
+  const [target, setTarget] = React.useState<number>();
+  const drag = React.useRef<number>();
+  const dropIndex = (event: React.PointerEvent) => {
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-upcoming]');
+    return row && drawerRef.current?.contains(row) ? Number(row.dataset.upcoming) : undefined;
+  };
+  const cancelDrag = () => { drag.current = undefined; setTarget(undefined); };
+  React.useEffect(cancelDrag, [queue, queueIndex, isOpen]);
   const closeRef = React.useRef<HTMLButtonElement>(null);
   const drawerRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
@@ -131,6 +139,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
                   const absoluteIndex = queueIndex + 1 + idx;
                   return (
                     <div
+                      data-upcoming={absoluteIndex}
+                      data-drop={target === absoluteIndex}
                       key={`${track.id}-${absoluteIndex}`}
                       className="group flex items-center justify-between p-2 rounded-lg hover:bg-white/5 transition"
                     >
@@ -157,6 +167,39 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
                         </div>
                       </button>
 
+                      {upcomingTracks.length > 1 && <button type="button" className="queue-control touch-none"
+                        aria-label={`Переместить ${track.title}, стрелки вверх и вниз`} title="Перетащите или используйте ↑ ↓"
+                        onPointerDown={e => {
+                          if (e.button !== 0 || !e.isPrimary) return;
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          drag.current = absoluteIndex;
+                        }}
+                        onPointerMove={e => {
+                          if (drag.current !== absoluteIndex) return;
+                          const list = e.currentTarget.closest('.spoty-mobile-queue-list');
+                          if (list) {
+                            const box = list.getBoundingClientRect();
+                            if (e.clientY < box.top + 30) list.scrollTop -= 12;
+                            if (e.clientY > box.bottom - 30) list.scrollTop += 12;
+                          }
+                          setTarget(dropIndex(e));
+                        }}
+                        onLostPointerCapture={cancelDrag} onPointerCancel={cancelDrag}
+                        onPointerUp={e => {
+                          const to = dropIndex(e);
+                          if (drag.current === absoluteIndex && to !== undefined && to !== absoluteIndex) {
+                            usePlayerStore.getState().reorderUpcoming(absoluteIndex, to);
+                            haptic.selection();
+                          }
+                          cancelDrag();
+                        }}
+                        onKeyDown={e => {
+                          if (!['ArrowUp','ArrowDown'].includes(e.key)) return;
+                          e.preventDefault(); e.stopPropagation();
+                          const to = absoluteIndex + (e.key === 'ArrowUp' ? -1 : 1);
+                          usePlayerStore.getState().reorderUpcoming(absoluteIndex, to);
+                          requestAnimationFrame(() => drawerRef.current?.querySelector<HTMLButtonElement>(`[data-upcoming="${to}"] .touch-none`)?.focus());
+                        }}><GripVertical size={17} /></button>}
                       {idx > 0 && <button className="queue-control" aria-label={`Играть следующей: ${track.title}`} title="Играть следующей"
                         onClick={() => { haptic.selection(); usePlayerStore.getState().moveNext(absoluteIndex); }}>
                         <ArrowUpToLine size={17} />

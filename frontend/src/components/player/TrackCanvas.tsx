@@ -11,10 +11,17 @@ export function useTrackCanvas(trackId: string | undefined, active: boolean) {
   const owner = useUserStore(s => s.user?.telegram_id), enabled = useCanvasStore(s => s.enabled);
   const revision = useCanvasStore(s => s.revision), settingsOpen = useSettingsStore(s => s.isSettingsOpen);
   const hidden = useDecorativeHidden(), mode = useVisualMode();
+  const nextId = usePlayerStore(s => {
+    const next = s.queue[s.queueIndex + 1];
+    if (!active || !s.isPlaying || s.currentTime < 6 || s.repeatMode === 'one' ||
+        (s.isShuffle && !next?.queued_next)) return;
+    return next?.id;
+  });
   const [source, setSource] = useState<{ owner: number; trackId: string; url: string }>();
   useEffect(() => { clearRemoteCanvas(owner); }, [owner]);
   useEffect(() => {
     if (!owner || owner === 999999999 || !trackId || !active || !enabled || settingsOpen) return;
+    if (hidden || mode === 'economy') return;
     let cancelled = false, url: string | undefined, timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     let ready = false, loading = false;
@@ -25,21 +32,24 @@ export function useTrackCanvas(trackId: string | undefined, active: boolean) {
     };
     const maybeLoad = () => {
       const state = usePlayerStore.getState();
-      if (!state.isPlaying || state.currentTime <= 0) { clearTimeout(timer); timer = undefined; return; }
-      if (!ready || cancelled || url || loading || timer || attempts >= 2 || hidden || mode === 'economy') return;
-      timer = setTimeout(() => {
-        timer = undefined; loading = true; attempts++;
-        void remoteCanvas(owner, trackId, controller.signal).then(blob => {
-          if (cancelled) return;
-          loading = false;
-          if (blob) show(blob);
-          else {
-            // Both client and server retain misses for one minute.
-            retryAfter = Date.now() + 61000;
-            maybeLoad();
-          }
-        });
-      }, Math.max(1500, retryAfter - Date.now()));
+      if (!state.isPlaying || state.currentTrack?.id !== trackId) { clearTimeout(timer); timer = undefined; return; }
+      if (!ready || cancelled || url || loading || timer || attempts >= 2) return;
+      const wait = retryAfter - Date.now();
+      if (wait > 0) {
+        timer = setTimeout(() => { timer = undefined; maybeLoad(); }, wait);
+        return;
+      }
+      loading = true; attempts++;
+      void remoteCanvas(owner, trackId, controller.signal).then(blob => {
+        if (cancelled) return;
+        loading = false;
+        if (blob) show(blob);
+        else {
+          // Both client and server retain misses for one minute.
+          retryAfter = Date.now() + 61000;
+          maybeLoad();
+        }
+      });
     };
     const unsubscribe = usePlayerStore.subscribe(maybeLoad);
     void (async () => {
@@ -50,6 +60,17 @@ export function useTrackCanvas(trackId: string | undefined, active: boolean) {
     })();
     return () => { cancelled = true; unsubscribe(); clearTimeout(timer); controller.abort(); if (url) URL.revokeObjectURL(url); setSource(undefined); };
   }, [owner, trackId, active, enabled, revision, settingsOpen, hidden, mode]);
+  useEffect(() => {
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (!active || !enabled || hidden || settingsOpen || mode === 'economy' ||
+        !owner || owner === 999999999 || !nextId || nextId === trackId ||
+        connection?.saveData || /2g/.test(connection?.effectiveType || '')) return;
+    const controller = new AbortController();
+    void readCanvas(String(owner), nextId).catch(() => undefined).then(local => {
+      if (!local && !controller.signal.aborted) void remoteCanvas(owner, nextId, controller.signal);
+    });
+    return () => controller.abort();
+  }, [owner, active, enabled, settingsOpen, hidden, mode, nextId, trackId]);
   return enabled && active && !settingsOpen && source && source.owner === owner && source.trackId === trackId ? source.url : undefined;
 }
 

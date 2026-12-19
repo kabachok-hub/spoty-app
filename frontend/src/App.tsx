@@ -269,7 +269,8 @@ export const App: React.FC = () => {
         <button className="min-h-11 px-2 text-zinc-400" aria-label="Скрыть уведомление плеера" onClick={()=>usePlayerStore.setState({playbackNotice:null})}>×</button>
       </div>}
       {playbackError && <div role="alert" className="fixed bottom-36 md:bottom-24 left-4 right-4 max-w-lg mx-auto z-50 rounded-2xl bg-[#27221b] border border-amber-300/30 p-4 text-sm shadow-xl">
-        <p>{playbackError}</p>
+        <p className="break-words">{/^\[[^\]]+\]|https?:\/\/|Network Error|Failed to fetch/i.test(playbackError)
+          ? 'Не удалось загрузить трек. Проверь подключение и попробуй ещё раз.' : playbackError}</p>
         {playbackError.startsWith(BACKGROUND_PLAYBACK_MESSAGE) && <button className="min-h-11 px-4 mt-2 rounded-full bg-[#1DB954] text-black font-semibold" onClick={openBackgroundPlaybackHelp}>Как настроить фон</button>}
         <button className="min-h-11 px-4 mt-2 rounded-full bg-white/10 font-semibold" onClick={() => usePlayerStore.setState({playbackError:null,playbackNotice:null,playbackIntent:usePlayerStore.getState().playbackIntent+1,playToken:Date.now(),isPlaying:true})}>Повторить</button>
         <button className="min-h-11 px-4 mt-2 text-zinc-400" onClick={() => usePlayerStore.setState({playbackError:null})}>Закрыть</button>
