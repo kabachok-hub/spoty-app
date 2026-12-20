@@ -1,10 +1,9 @@
 import { AppUpdateButton } from './AppUpdateButton';
 import React, { useState } from 'react';
-import { ChevronLeft, User as UserIcon, Bell, Settings, Shield, Home, Search, Library, BarChart3, PanelRightOpen, PanelRightClose, TrendingUp, ExternalLink } from 'lucide-react';
+import { ChevronLeft, User as UserIcon, Bell, Settings, Shield, Home, Search, Library, BarChart3, TrendingUp, ExternalLink } from 'lucide-react';
 import { useUserStore } from '../../store/userStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useNavigationStore } from '../../store/navigationStore';
-import { usePlayerStore } from '../../store/playerStore';
 import { useTelegram } from '../../hooks/useTelegram';
 import { TabType } from './BottomNav';
 import { useCustomizationStore } from '../../store/customizationStore';
@@ -38,9 +37,6 @@ export const Header: React.FC<HeaderProps> = ({
   const setAdminOpen = useSettingsStore((state) => state.setAdminOpen);
   const unreadCount = useSettingsStore((state) => state.unreadCount);
   const openStats = useNavigationStore((state) => state.openStats);
-  const isNowPlayingOpen = usePlayerStore((state) => state.isNowPlayingOpen);
-  const toggleNowPlaying = usePlayerStore((state) => state.toggleNowPlaying);
-  const currentTrack = usePlayerStore((state) => state.currentTrack);
   const navStyle = useCustomizationStore((state) => state.navStyle);
 
   const isRealUser = user && user.telegram_id !== 999999999;
@@ -162,30 +158,6 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right side icons */}
         <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0 ml-auto z-10">
-
-          {/* Animated Card Toggle Button in Header (desktop only, hidden on mobile) */}
-          <button
-            onClick={() => {
-              haptic.impact('medium');
-              toggleNowPlaying();
-            }}
-            className={`hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all border active:scale-95 shadow-sm ${
-              isNowPlayingOpen
-                ? 'bg-[#1DB954] text-black border-[#1DB954] font-bold shadow-md shadow-[#1DB954]/25'
-                : 'bg-white/10 border-white/15 text-zinc-200 hover:bg-white/15 hover:text-white hover:border-white/30'
-            }`}
-            title={isNowPlayingOpen ? 'Скрыть карточку' : 'Выдвинуть карточку'}
-            aria-label="Карточка трека"
-          >
-            {isNowPlayingOpen ? (
-              <PanelRightClose size={16} />
-            ) : (
-              <PanelRightOpen size={16} className={isNowPlayingOpen ? 'text-black' : 'text-[#1DB954]'} />
-            )}
-            <span>
-              {isNowPlayingOpen ? 'Скрыть' : 'Карточка'}
-            </span>
-          </button>
 
           {/* Stats Button (Desktop/Tablet) */}
           <button

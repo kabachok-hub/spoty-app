@@ -1,4 +1,6 @@
+import {ServiceMark,TransferStage} from './TransferStage';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { collectLibrary } from '../../services/browserCollection';
 import { FileUp } from 'lucide-react';
 import { api, apiClient } from '../../api/client';
 import {
@@ -49,6 +51,8 @@ export function SpotifyImport() {
   const owner = useUserStore(state => state.user?.telegram_id);
   const [source, setSource] = useState<ImportSource>('spotify');
   const [selection, setSelection] = useState<LocalSelection>();
+  const [stage,setStage]=useState(false);
+  const [count,setCount]=useState<[number,number]>();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
@@ -56,12 +60,18 @@ export function SpotifyImport() {
   const [result, setResult] = useState<TransferResult>();
   const [pending, setPending] = useState<{ owner: number; source: ImportSource; rows: SpotifyImportFailure[] }>();
   const [enabled, setEnabled] = useState(false);
-  const [authorization, setAuthorization] = useState<{ id: string; authorize_url: string }>();
+  const [authorization, setAuthorization] = useState<{ owner: number; id: string; authorize_url: string }>();
   const [unavailable, setUnavailable] = useState<string[]>([]);
+  const retryLibrary = useRef<SpotifyLibrary>();
+  const scan = useRef<AbortController>();
+  useEffect(() => () => { scan.current?.abort(); scan.current = undefined; }, [owner,source]);
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const currentOwner = () => mounted.current ? useUserStore.getState().user?.telegram_id : undefined;
   const resetSelection = () => {
+    retryLibrary.current = undefined;
+    setCount(undefined);
+    setStage(false);
     setSelection(undefined);
     setPreview(undefined);
     setResult(undefined);
@@ -83,7 +93,7 @@ export function SpotifyImport() {
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    if (!authorization || !owner || source !== 'spotify') return;
+    if (!authorization || !owner || authorization.owner !== owner || source !== 'spotify') return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const deadline = Date.now() + 900_000;
@@ -100,7 +110,9 @@ export function SpotifyImport() {
           setUnavailable(Array.isArray(data.library?.unavailable) ? data.library.unavailable : []);
           const library = parseSpotifyLibrary(files);
           if (Object.values(library).some(items => items.length)) {
-            setSelection({ owner, source, library, unsupported: countUnsupportedSpotifyRows(files), duplicates: 0 });
+            setAuthorization(undefined);
+            await transfer(library, false);
+            return;
           } else setError('В Spotify не найдено доступных музыкальных записей для переноса.');
         } else {
           setProgress(data.status === 'reading' ? 'Читаем медиатеку Spotify…' : 'Подтверди вход в открывшемся браузере.');
@@ -134,13 +146,36 @@ export function SpotifyImport() {
       if (url.origin !== 'https://accounts.spotify.com' || url.pathname !== '/authorize') throw new Error('Invalid Spotify link');
       if (native) await nativeCall('openExternal', { url: url.href });
       else if (popup) popup.location.href = url.href;
-      if (currentOwner() === owner) setAuthorization({ id: data.id, authorize_url: url.href });
+      if (currentOwner() === owner) setAuthorization({ owner, id: data.id, authorize_url: url.href });
     } catch {
       popup?.close();
       if (currentOwner() === owner) setError('Не удалось открыть вход в Spotify. Попробуй ещё раз.');
     } finally {
       if (currentOwner() === owner) setBusy(false);
     }
+  };
+
+  const browserImport = async () => {
+    if (sourceBusy || scan.current) return;
+    const controller = new AbortController();
+    scan.current = controller;
+    resetSelection();
+    setStage(true);
+    setProgress('Открываю окно входа…');
+    setBusy(true);
+    try {
+      const data = await collectLibrary(source,controller.signal,setProgress);
+      if (controller.signal.aborted || currentOwner() !== owner) return;
+      setUnavailable(data.skipped);
+      scan.current = undefined;
+      await transfer(data.library,false);
+    } catch (error) {
+      if (!controller.signal.aborted && currentOwner() === owner) {
+        setError(error instanceof Error ? error.message : 'Не удалось прочитать медиатеку.');
+        setProgress('');
+        setBusy(false);
+      }
+    } finally { if (scan.current === controller) scan.current = undefined; }
   };
 
   const selectFiles = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -171,13 +206,22 @@ export function SpotifyImport() {
 
   const run = async (dryRun: boolean) => {
     if (!selected || sourceBusy || currentOwner() !== owner || (!dryRun && !preview)) return;
+    if(!dryRun)setStage(true);
+    await transfer(selected.library, dryRun);
+  };
+
+  const transfer = async (library: SpotifyLibrary, dryRun: boolean) => {
+    if (currentOwner() !== owner) return;
+    if(!dryRun)setStage(true);
+    retryLibrary.current = undefined;
+    setCount(undefined);
     setError('');
     if (dryRun) setPreview(undefined);
     setResult(undefined);
     setBusy(true);
     setProgress(dryRun ? 'Проверяем совпадения. Медиатека не изменится…' : 'Переносим совпавшие записи…');
     try {
-      const completed = await importSpotifyLibrary(selected.library, owner, currentOwner, setProgress, { source, dryRun });
+      const completed = await importSpotifyLibrary(library, owner, currentOwner, setProgress, { source, dryRun, onCount:(n,total)=>setCount([n,total]) });
       if (currentOwner() !== owner) return;
       if (dryRun) setPreview(completed);
       else {
@@ -189,7 +233,10 @@ export function SpotifyImport() {
         } catch { /* The current result remains available if storage is full. */ }
       }
     } catch (cause) {
-      if (currentOwner() === owner) setError(cause instanceof Error ? cause.message : 'Не удалось закончить перенос. Попробуй ещё раз.');
+      if (currentOwner() === owner) {
+        if (!dryRun) retryLibrary.current = library;
+        setError(cause instanceof Error ? cause.message : 'Не удалось закончить перенос. Попробуй ещё раз.');
+      }
     } finally {
       if (currentOwner() === owner) {
         if (!dryRun) {
@@ -204,20 +251,30 @@ export function SpotifyImport() {
     }
   };
 
-  return <section className="spoty-setting-section" aria-label="Перенос медиатеки">
+  const oauth=source==='spotify' && enabled;
+  const cancelScan=()=>{scan.current?.abort();scan.current=undefined;setBusy(false);setStage(false);setProgress('')};
+  return <section className="spoty-setting-section mt-panel" data-source={source} aria-label="Перенос медиатеки">
     <h3>Перенос медиатеки</h3>
-    <div aria-label="Источник музыкальной коллекции" className="mt-3 flex flex-wrap gap-2">
-      {(['spotify', 'yandex'] as const).map(kind => <button key={kind} type="button" className="spoty-setting-action"
-        aria-pressed={source === kind} disabled={sourceBusy} onClick={() => setSource(kind)}>{sourceLabel[kind]}</button>)}
+    <p>Выбери, откуда перенести любимые треки, подписки, альбомы и плейлисты.</p>
+    <div role="group" aria-label="Источник музыкальной коллекции" className="mt-pick">
+      {(['spotify','yandex'] as const).map(kind=><button type="button" key={kind} aria-pressed={kind===source}
+        disabled={sourceBusy} onClick={()=>setSource(kind)}><ServiceMark source={kind}/>{sourceLabel[kind]}</button>)}
     </div>
-    {source === 'spotify' ? <>
+    {oauth ? <button type="button" className="mt-start" disabled={sourceBusy} onClick={()=>void connect()}>Перенести из Spotify</button> :
+      isNativeClient() && <button type="button" className="mt-start" disabled={sourceBusy}
+        onClick={()=>void browserImport()}>Перенести из {source==='spotify'?'Spotify':'Яндекс Музыки'}</button>}
+    {isNativeClient() && !oauth && <p>Войди в аккаунт в открывшемся окне. Spoty перенесёт доступные списки автоматически.</p>}
+    {authorization && authorization.owner===owner && <div>
+      <a href={authorization.authorize_url} target="_blank" rel="noreferrer">Открыть вход в Spotify</a>
+      <button type="button" onClick={()=>{setAuthorization(undefined);setProgress('')}}>Отмена</button>
+    </div>}
+    {stage && <TransferStage source={source} count={count} result={result} error={error} skipped={unavailable}
+      retry={error && retryLibrary.current ? () => { if (!sourceBusy && retryLibrary.current) void transfer(retryLibrary.current,false); } : undefined}
+      progress={progress} cancel={scan.current ? cancelScan : undefined} close={()=>setStage(false)}/>}
+    <details key={source} className="mt-files" open={!isNativeClient()&&!oauth}>
+      <summary>Импорт из файла</summary>
+      {source === 'spotify' ? <>
       <p>Подписка не нужна для ZIP «Данные аккаунта» или музыкальных JSON из <a className="underline" href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">настроек приватности Spotify</a>. Импортируем сохранённое, а не аудио.</p>
-      {enabled && <button type="button" className="spoty-setting-action" disabled={sourceBusy}
-        onClick={() => void connect()}>Подключить Spotify</button>}
-      {authorization && <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-        <a href={authorization.authorize_url} target="_blank" rel="noreferrer" className="text-emerald-300 underline">Открыть вход в Spotify</a>
-        <button type="button" onClick={() => { setAuthorization(undefined); setProgress(''); }}>Отмена</button>
-      </div>}
     </> : <>
       <p>Переноси музыкальные списки из Яндекс Музыки через CSV или JSON с названиями и исполнителями. Вход в Яндекс и подписка для этого способа не нужны.</p>
       <p><a className="underline" href="https://yandex.ru/support/id/ru/personal-data" target="_blank" rel="noreferrer">Как запросить архив Яндекс ID</a>. Полный архив не загружай: его формат не подтверждён для импорта. Используй музыкальные данные в формате ниже.</p>
@@ -253,11 +310,12 @@ export function SpotifyImport() {
         disabled={sourceBusy || !(preview.artists || preview.tracks || preview.playlists || preview.albums)}
         onClick={() => void run(false)}>{result ? 'Повторить импорт' : 'Перенести в медиатеку'}</button>
     </div>}
-    {progress && <p role="status" className="mt-3 break-words">{progress}</p>}
-    {error && <p role="alert" className="mt-3 text-rose-300">{error}</p>}
-    {unavailable.length > 0 && <p className="mt-2 text-sm">Spotify ограничил доступ к плейлистам: {unavailable.join(', ')}.</p>}
+    </details>
+    {!stage && progress && <p role="status" className="mt-3 break-words">{progress}</p>}
+    {!stage && error && <p role="alert" className="mt-3 text-rose-300">{error}</p>}
+    {unavailable.length > 0 && <p className="mt-2 text-sm">Пустые или недоступные разделы и плейлисты: {unavailable.join(', ')}.</p>}
     {result && <p role="status" className="mt-3 text-sm">Сопоставлено в медиатеке: <Summary data={result} />.</p>}
-    {pending?.owner === owner && pending.source === source && <Failures rows={pending.rows} source={source} title="Ожидают переноса" />}
-    <SoundCloudPlayer />
+    {pending?.owner === owner && pending.source === source && <Failures rows={pending.rows} source={source} title="Не удалось сопоставить" />}
+    {source==="spotify" && <SoundCloudPlayer />}
   </section>;
 }

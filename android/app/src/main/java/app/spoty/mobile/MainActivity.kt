@@ -35,6 +35,7 @@ import java.util.concurrent.Executor
 
 @UnstableApi
 class MainActivity : ComponentActivity() {
+    private val collectionWindow by lazy { CollectionWindow(this) }
     private val updater by lazy { AppUpdater(this) }
     private lateinit var web: WebView
     private var connection: ListenableFuture<MediaController>? = null
@@ -142,6 +143,7 @@ class MainActivity : ComponentActivity() {
                 val data = request.optJSONObject("data") ?: JSONObject()
                 val vault = TokenVault(this)
                 when (request.getString("command")) {
+                    "collection" -> collectionWindow.handle(data) { respond(it) }
                     "offlineList" -> respond(OfflineFiles.get(this).list())
                     "offlineStatus" -> respond(OfflineFiles.get(this).status())
                     "offlineStart" -> respond(OfflineFiles.get(this).start(data))
@@ -203,6 +205,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() { if (::web.isInitialized) { visibility(true); web.onPause() }; super.onPause() }
     override fun onResume() { super.onResume(); if (::web.isInitialized) { web.onResume(); visibility(false) } }
     override fun onDestroy() {
+        collectionWindow.close()
         alive = false
         if (!::web.isInitialized) { super.onDestroy(); return }
         PlaybackService.instance?.observer = null; stream = null

@@ -6,7 +6,21 @@ type Reference = { name: string; artist: string; album: string; id: string };
 type Collection = { name: string; key: string; description: string; tracks: Reference[] };
 export type SpotifyLibrary = { artists: Reference[]; tracks: Reference[]; albums: Reference[]; playlists: Collection[] };
 export type ImportSource = 'spotify' | 'yandex';
-type ImportOptions = { source?: ImportSource; dryRun?: boolean };
+const approved = new Map<string,[string,number]>([
+  ['1wYWLZqmjHgZ0ieb7qUggj',['sc_2148708441',77]],
+  ['2kMevXN8yECTsUlHMbSRIT',['sc_2160938463',94]],
+  ['5OP8sVzmQR74cCTzxPuNE1',['sc_1991374855',216]],
+  ['4WRfRJKjTH4g4we4nRsa6n',['sc_2249338898',67]]
+]);
+async function approvedRecording(id:string,favorites:Track[]) {
+  const match=approved.get(id);
+  if(!match)return;
+  const [target,duration]=match;
+  const t=favorites.find(x=>x.id===target) || await api.getTrack(target);
+  return t?.id===target && t.duration===duration ? t : undefined;
+}
+
+type ImportOptions = { onCount?:(n:number,total:number)=>void; source?: ImportSource; dryRun?: boolean };
 export type SpotifyImportFailure = { label: string; kind: 'artist' | 'track' | 'album' | 'playlist'; spotifyId: string };
 type Row = Record<string, unknown>;
 
@@ -175,7 +189,7 @@ function isTemporaryFailure(error: unknown) {
   if (!isAxiosError(error)) return false;
   const status = error.response?.status;
   return status === 429 || status === 502 || status === 503 || status === 504
-    || error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK';
+    || error.code === 'ETIMEDOUT' || error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK';
 }
 
 export async function importSpotifyLibrary(library: SpotifyLibrary, owner: number,
@@ -184,6 +198,9 @@ export async function importSpotifyLibrary(library: SpotifyLibrary, owner: numbe
   importRunning = true;
   try {
     return await copyLibrary(library, owner, currentOwner, onProgress, options);
+  } catch (error) {
+    if (isTemporaryFailure(error)) throw new CatalogueTemporarilyUnavailable(!!options.dryRun);
+    throw error;
   } finally {
     importRunning = false;
   }
@@ -191,7 +208,7 @@ export async function importSpotifyLibrary(library: SpotifyLibrary, owner: numbe
 
 async function copyLibrary(library: SpotifyLibrary, owner: number,
   currentOwner: () => number | undefined, onProgress: (message: string) => void,
-  { source = 'spotify', dryRun = false }: ImportOptions) {
+  { source = 'spotify', dryRun = false, onCount }: ImportOptions) {
   const checkAccount = () => {
     if (currentOwner() !== owner) throw new Error('Аккаунт Spoty сменился. Импорт остановлен.');
   };
@@ -209,14 +226,19 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
   const artistsByName = new Map<string, Artist | undefined>();
   const albumsByArtist = new Map<string, Album[]>();
   let recent: Track[] | undefined;
+  let processed=0;
+  const total=unique(library.tracks).length+unique(library.artists).length+unique(library.albums).length+
+    library.playlists.reduce((n,list)=>n+1+unique(list.tracks).length,0);
+  onCount?.(0,total);
   const attempt = async (kind: SpotifyImportFailure['kind'], label: string, spotifyId: string, action: () => Promise<void>) => {
     checkAccount();
     onProgress(`Обрабатываем «${label}»…`);
     try { await action(); } catch (error) {
-      if (error instanceof CatalogueTemporarilyUnavailable) throw error;
+      if (error instanceof CatalogueTemporarilyUnavailable || isTemporaryFailure(error)) throw error;
       failures.push({ label, kind, spotifyId });
     }
     checkAccount();
+    onCount?.(++processed,total);
   };
   const queryCatalogue = async <T>(query: () => Promise<T>): Promise<T> => {
     const request = async (mayRetry: boolean): Promise<T> => {
@@ -255,7 +277,13 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
   };
   const resolveTrack = async (entry: Reference) => {
     const key = identity(entry);
-    if (!trackCache.has(key)) trackCache.set(key, await queryCatalogue(() => findTrack(entry, findReleases, findRecent)));
+    if (!trackCache.has(key)) trackCache.set(key, await queryCatalogue(async () => {
+      if(source==='spotify' && approved.has(entry.id)){
+        const recording=await approvedRecording(entry.id,favorites);
+        if(recording)return recording;
+      }
+      return findTrack(entry,findReleases,findRecent);
+    }));
     return trackCache.get(key);
   };
   const saveCollection = async (name: string, key: string, description: string, tracks: Track[], kind: 'playlists' | 'albums') => {
@@ -265,11 +293,16 @@ async function copyLibrary(library: SpotifyLibrary, owner: number,
     let playlist = playlists.find(item => item.description?.split('\n', 1)[0] === marker && item.is_owner !== false);
     if (playlist) existing[kind]++;
     if (dryRun) return;
+    const present = new Set<string>();
+    if (playlist) {
+      const current = await queryCatalogue(() => api.getPlaylist(playlist!.id));
+      for (const track of current.tracks ?? []) present.add(track.id);
+    }
     if (!playlist) {
       playlist = await api.createPlaylist(name.slice(0, 200), `${marker}\n${description}`.trim().slice(0, 500), false);
       playlists.push({ ...playlist, description: marker });
     }
-    const uniqueTracks = [...new Map(tracks.map(track => [track.id, track])).values()];
+    const uniqueTracks = [...new Map(tracks.map(track => [track.id, track])).values()].filter(track => !present.has(track.id));
     for (let offset = 0; offset < uniqueTracks.length; offset += 100) {
       checkAccount();
       await api.addBatchTracksToPlaylist(playlist.id, uniqueTracks.slice(offset, offset + 100));

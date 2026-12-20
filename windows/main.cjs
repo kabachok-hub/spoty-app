@@ -137,6 +137,10 @@ else {
             } };
             let result = {};
             switch (message.command) {
+                case 'collection':
+                    if(process.platform==='win32' && message.data?.source==='spotify' && fs.existsSync(path.join(process.resourcesPath,'music-view','MusicView.exe')))
+                        return require('./edge-import.cjs').collection(message.data,showSpoty).then(result=>({id:message.id,result}));
+                    return require('./collection.cjs').collection(window,message.data).then(result => ({id:message.id,result}));
                 case 'updateStart': result = updater.start(message.data?.version); break;
                 case 'updateStatus': result = updater.status(); break;
                 case 'updateInstall': return updater.install().then(result => ({ id: message.id, result }));
@@ -180,6 +184,6 @@ else {
             .then(present)
             .catch(present);
     });
-    app.on('before-quit', () => { quitting = true; });
+    app.on('before-quit', () => { require('./edge-import.cjs').stop(); quitting = true; });
     app.on('activate', showSpoty);
 }

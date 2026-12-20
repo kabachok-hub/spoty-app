@@ -67,6 +67,7 @@ function spoty() {
   const api = {
     getMyFollowing: async () => [...followed],
     getMyFavorites: async () => [...saved],
+    getPlaylist: async id=>({tracks:playlistItems.get(id).map(id=>({id}))}),
     getMyPlaylists: async () => [...owned],
     search: async (name,type) => { reads.push([name,type]); return type==='artist' ? {artists:[]} : {tracks:songs}; },
     addFavorite: async track => { writes.push(['favorite',track.id]); saved.push(track); },
@@ -82,8 +83,8 @@ function spoty() {
       for (const song of songs) if (!stored.includes(song.id)) stored.push(song.id);
     },
   };
-  return { ...load('spotifyImport.ts', { '../api/client': {api}, axios:{isAxiosError:()=>false} }),
-    writes, reads, owned, saved, playlistItems };
+  return { ...load('spotifyImport.ts', { '../api/client': {api}, axios:{isAxiosError:e=>e?.isAxiosError} }),
+    api, writes, reads, owned, saved, playlistItems };
 }
 
 test('official Spotify ZIP only reads music JSON, and counts episodes instead of treating them as music', async () => {
@@ -135,4 +136,26 @@ test('preview is read-only, ambiguous versions are not guessed, confirmed playli
   assert.equal(s.writes.length,before);
   await assert.rejects(s.importSpotifyLibrary(corrected, 1, ()=>2, ()=>{}, { source:'yandex' }),/Аккаунт/);
   assert.equal(s.writes.length,before);
+});
+
+for(const source of ['spotify','yandex']) test(source+' retry after dropped write response is idempotent',async()=>{
+ const s=spoty();
+ const lib=fromCSV('type,title,artist,album,playlist\ntrack,Одна песня,Один артист,Оригинал,\nplaylist_track,Другая песня,Один артист,,Список').library;
+ const run=()=>s.importSpotifyLibrary(lib,1,()=>1,()=>{},{source});
+ const offline=Object.assign(new Error('offline'),{isAxiosError:true,code:'ERR_NETWORK'});
+ for(const key of ['getMyFavorites','addFavorite','createPlaylist','addBatchTracksToPlaylist']){
+   const fn=s.api[key];
+   s.api[key]=async(...args)=>{await fn(...args);throw offline};
+   await assert.rejects(run(),/временно недоступен/);
+   s.api[key]=fn;
+ }
+ const result=await run();
+ assert.equal(result.existing.tracks,1);
+ assert.equal(result.existing.playlists,1);
+ assert.equal(result.failures.length,0);
+ await run();
+ assert.equal(s.saved.length,1);
+ assert.equal(s.owned.length,1);
+ assert.deepEqual(s.playlistItems.get('created-0'),['102']);
+ assert.equal(s.writes.length,3);
 });
