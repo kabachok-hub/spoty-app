@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../../hooks/useArtistVisibility';
 import React, { useEffect, useRef, useState } from 'react';
 import { Artist } from '../../api/types';
 import { api, apiClient } from '../../api/client';
@@ -9,6 +10,7 @@ export const openTasteSetup = () => window.dispatchEvent(new Event('spoty:taste-
 const merge = (a: Artist[], b: Artist[]) => Array.from(new Map([...a, ...b].map(x => [x.id, x])).values()).slice(-80);
 
 export const TasteSetup: React.FC = () => {
+  const visible = useArtistVisibility();
   const user = useUserStore(s => s.user);
   const followed = useUserStore(s => s.followedArtistIds);
   const followedArtists = useUserStore(s => s.followedArtists);
@@ -174,9 +176,9 @@ export const TasteSetup: React.FC = () => {
   const candidates = searching ? searchResults : pool;
   // Pin every existing subscription, preserving the related frontier order below.
   // Search/import keep their own result scope rather than adding unrelated follows.
-  const displayed = !searching && !importPreview
+  const displayed = (!searching && !importPreview
     ? Array.from(new Map([...followedArtists, ...candidates].map(a => [a.id, a])).values())
-    : [...candidates].sort((a, b) => Number(followed.has(b.id)) - Number(followed.has(a.id)));
+    : [...candidates].sort((a, b) => Number(followed.has(b.id)) - Number(followed.has(a.id)))).filter(visible.artist);
   const close = () => { remember(); setOpen(false); setExpanding([]); generation.current++; };
   return <div className="fixed inset-0 z-[110] bg-black/85 p-2 sm:p-5 flex items-center justify-center">
     <section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="taste-title" className="h-[90dvh] max-h-[900px] flex flex-col w-full max-w-3xl rounded-3xl bg-[#171717] border border-white/10 text-white overflow-hidden shadow-2xl outline-none">

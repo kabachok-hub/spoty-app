@@ -54,6 +54,7 @@ test('the radio heading stays accessible without decorative waveform art', () =>
   } }).outputText;
   const radioModules = {
     ...modules,
+    '../../hooks/useArtistVisibility': {useArtistVisibility:()=>({artist:()=>true,recording:()=>true})},
     'react/jsx-runtime': require('react/jsx-runtime'),
     'lucide-react': require('lucide-react'),
     '../../store/userStore': { useUserStore: fn => fn({}) },

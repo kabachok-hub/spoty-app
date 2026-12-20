@@ -1,5 +1,6 @@
+import { useArtistVisibility } from '../hooks/useArtistVisibility';
 import React, { useEffect, useState } from 'react';
-import { Play, Pause, Shuffle, Check, Plus, BadgeCheck } from 'lucide-react';
+import { Play, Pause, Shuffle, Check, Plus, EyeOff, BadgeCheck } from 'lucide-react';
 import { Artist, Track, Album } from '../api/types';
 import { api, apiClient } from '../api/client';
 import { TrackRow } from '../components/cards/TrackRow';
@@ -88,16 +89,21 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
   onSelectAlbum,
 }) => {
   const [category, setCategory] = useState('Все');
-  const [related, setRelated] = useState<Artist[]>([]);
+  const visible = useArtistVisibility();
+  const [rawRelated, setRelated] = useState<Artist[]>([]);
+  const related = rawRelated.filter(visible.artist);
   const [playedWindow, setPlayedWindow] = useState<{ owner: number; artist: string; stats: ArtistPlayWindow }>();
   const userId = useUserStore(state => state.user?.telegram_id);
   const profile = useArtistResource(artistId, api.getArtist);
   const popular = useArtistResource(artistId, api.getArtistTopTracks);
   const discography = useArtistResource(artistId, api.getArtistAlbums);
   const artist = profile.result.status === 'ready' ? profile.result.value : null;
-  const topTracks = popular.result.status === 'ready' ? popular.result.value ?? [] : [];
-  const albums = discography.result.status === 'ready' ? discography.result.value ?? [] : [];
-  const [scTracks, setScTracks] = useState<Track[]>([]);
+  const rawTopTracks = popular.result.status === 'ready' ? popular.result.value ?? [] : [];
+  const topTracks = rawTopTracks.filter(visible.recording);
+  const rawAlbums = discography.result.status === 'ready' ? discography.result.value ?? [] : [];
+  const albums = rawAlbums.filter(visible.recording);
+  const [rawScTracks, setScTracks] = useState<Track[]>([]);
+  const scTracks = rawScTracks.filter(visible.recording);
   const [showAllTracks, setShowAllTracks] = useState(false);
   const [showAllScTracks, setShowAllScTracks] = useState(false);
   const [playingAlbumId, setPlayingAlbumId] = useState<string | null>(null);
@@ -106,6 +112,7 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
 
   const canonicalArtistId = artist?.canonical_id || artistId;
   const isFollowing = useUserStore((state) => state.isFollowing(canonicalArtistId) || state.isFollowing(artistId));
+  const toggleHidden = useUserStore(state => state.toggleMixArtist);
   const toggleFollowArtist = useUserStore((state) => state.toggleFollowArtist);
   const setQueue = usePlayerStore((state) => state.setQueue);
   const toggleShuffle = usePlayerStore((state) => state.toggleShuffle);
@@ -207,7 +214,8 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
   const handleFollowToggle = () => {
     if (artist) {
       haptic.notification('success');
-      toggleFollowArtist({ ...artist, id: canonicalArtistId });
+      const following = useUserStore.getState().followedArtistIds;
+      toggleFollowArtist({ ...artist, id: following.has(artistId) ? artistId : canonicalArtistId });
     }
   };
 
@@ -290,6 +298,15 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
     {label:'Синглы и EP', items:albums.filter(a => ['single','ep'].includes(a.record_type || ''))},
     {label:'Совместные', items:albums.filter(a => (a.artists?.length || 0) > 1 || (a.artists || []).some(x => x.id === canonicalArtistId) && a.artist_id && a.artist_id !== canonicalArtistId)},
   ].filter(g => g.items.length);
+  if (!visible.artist(artist)) return (
+    <section className="p-8 flex flex-col items-center gap-4 text-center">
+      <EyeOff size={32} className="text-zinc-400"/>
+      <h2 className="font-bold">{ru ? 'Исполнитель скрыт' : 'Artist hidden'}</h2>
+      <p className="text-sm text-zinc-400">{ru ? 'Вернуть исполнителя можно в разделе «Медиатека → Скрытые» на этом устройстве.' : 'Restore this artist in Library → Hidden on this device.'}</p>
+      <button className="discovery-chip" onClick={()=>toggleHidden({id:canonicalArtistId,name:artist.name,everywhere:true})}>{ru ? 'Вернуть' : 'Unhide'}</button>
+      <button onClick={onBack}>{ru ? 'Назад' : 'Back'}</button>
+    </section>
+  );
   const displayedTracks = showAllTracks ? visibleTopTracks : visibleTopTracks.slice(0, 5);
   const displayedScTracks = showAllScTracks ? visibleScTracks : visibleScTracks.slice(0, 5);
 
@@ -346,6 +363,7 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
           <button
             onClick={handleFollowToggle}
             type="button" aria-pressed={isFollowing}
+            title={ru ? 'Подписки в медиатеке — твои любимые исполнители' : 'Followed artists are your favorites'}
             className="discovery-chip inline-flex items-center gap-1.5"
           >
             {isFollowing ? (
@@ -358,6 +376,15 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
               </>
             )}
           </button>
+          {!!userId && userId !== 999999999 && <button type="button"
+            className="discovery-chip inline-flex items-center gap-1.5 hover:text-rose-300"
+            title={ru ? 'Скрыть на этом устройстве. Вернуть можно в медиатеке в разделе «Скрытые».' : 'Hide on this device. Restore in Library → Hidden.'}
+            onClick={() => {
+              haptic.selection();
+              toggleHidden({ id: canonicalArtistId, name: artist.name, everywhere: true });
+            }}>
+            <EyeOff size={15}/> {ru ? 'Скрыть везде' : 'Hide everywhere'}
+          </button>}
         </div>
       </div>
 

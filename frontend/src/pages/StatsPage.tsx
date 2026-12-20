@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../hooks/useArtistVisibility';
 import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
@@ -25,7 +26,12 @@ interface StatsPageProps {
 }
 
 export const StatsPage: React.FC<StatsPageProps> = ({ onBack }) => {
-  const [stats, setStats] = useState<UserStats | null>(null);
+  const [rawStats, setStats] = useState<UserStats | null>(null);
+  const visible = useArtistVisibility();
+  const stats = rawStats && {...rawStats,
+    top_tracks: rawStats.top_tracks.filter(visible.recording),
+    top_artists: rawStats.top_artists.filter(visible.recording),
+  };
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);

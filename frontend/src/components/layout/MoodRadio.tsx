@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../../hooks/useArtistVisibility';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Moon, Flame, CloudRain, PartyPopper, Headphones, Heart, Loader2, Pause, Play } from 'lucide-react';
 import { useTelegram } from '../../hooks/useTelegram';
@@ -9,6 +10,7 @@ const icons = { night: Moon, hype: Flame, sad: CloudRain, party: PartyPopper, fo
 const contextFor = (mood: Mood) => ({ id: 'mood-radio-' + mood.id, title: mood.title, query: mood.query, type: 'mood_radio' });
 
 export function MoodRadio({ actions }: { actions?: ReactNode }) {
+  const visible = useArtistVisibility();
   const active = usePlayerStore(state => state.activeMix?.id);
   const isPlaying = usePlayerStore(state => state.isPlaying);
   const owner = useUserStore(state => state.user?.telegram_id);
@@ -36,7 +38,7 @@ export function MoodRadio({ actions }: { actions?: ReactNode }) {
     void audio?.play().catch(() => {});
     try {
       const preferences = useUserStore.getState();
-      const { tracks, status } = await loadMoodTracks(mood, preferences.followedArtists, preferences.favorites,
+      const { tracks, status } = await loadMoodTracks(mood, preferences.followedArtists.filter(visible.artist), preferences.favorites.filter(visible.recording),
         Boolean(owner && owner !== 999999999));
       if (request !== run.current || useUserStore.getState().user?.telegram_id !== owner) return;
       if (!tracks.length) {

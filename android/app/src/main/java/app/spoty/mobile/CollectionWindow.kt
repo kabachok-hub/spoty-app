@@ -21,7 +21,7 @@ class CollectionWindow(private val host: Activity) {
     private val reader by lazy { host.assets.open("collection-reader.js").bufferedReader().use { it.readText() } }
     private fun destination(route: String): String {
         if (route == "/collection" && base == "https://open.spotify.com") return base + route
-        require(Regex("/(collection/(tracks|artists|albums|playlists)|playlists?/[A-Za-z0-9_-]+|users/[A-Za-z0-9_.-]+/playlists/[0-9]+)").matches(route))
+        require(Regex("/(collection/(tracks|artists|albums|playlists)|playlists?/(?:lk[.])?[A-Za-z0-9_-]+|users/[A-Za-z0-9_.-]+/playlists/[0-9]+)").matches(route))
         return base + route
     }
     fun close() { dialog?.dismiss() }
@@ -91,7 +91,9 @@ class CollectionWindow(private val host: Activity) {
             "read" -> {
                 val u = Uri.parse(web.url.orEmpty())
                 val route = u.path.orEmpty().replaceFirst(Regex("^/intl-[a-z-]+/"),"/").trimEnd('/')
-                if ("https://"+u.authority == base && u.scheme == "https" && (base+route == target || route in listOf("","/home","/collection"))) {
+                val likesRedirect = base == "https://music.yandex.ru" && Regex("/playlists/lk[.][A-Za-z0-9_-]+").matches(route) &&
+                    (target == base + "/collection/tracks" || Regex("/users/[A-Za-z0-9_.-]+/playlists/3").matches(target.removePrefix(base)))
+                if ("https://"+u.authority == base && u.scheme == "https" && (likesRedirect || base+route == target || route in listOf("","/home","/collection"))) {
                     web.evaluateJavascript(reader) { value ->
                         val result = JSONObject()
                         if(view === web && value != null && value.length < 1500000)

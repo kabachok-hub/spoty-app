@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../hooks/useArtistVisibility';
 import { MoodRadio } from '../components/layout/MoodRadio';
 import '../platform/spoty-home-design.css';
 import { useRecentShelf, mixKey } from '../store/recentShelf';
@@ -54,25 +55,36 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [allDaily, setAllDaily] = useState(false);
 
   const [homeMixes, setHomeMixes] = useState<StartupMixes & { owner: string }>({ daily: [], best: [], recent: [], filtered: false, owner: '' });
-  const [stations, setStations] = useState<MixItem[]>([]);
-  const [discoveryArtists, setDiscoveryArtists] = useState<Artist[]>([]);
-  const [newReleases, setNewReleases] = useState<Album[]>([]);
-  const [recentItems, setRecentItems] = useState<MixItem[]>([]);
-  const [chartTracks, setChartTracks] = useState<Track[]>([]);
-  const [chartArtists, setChartArtists] = useState<Artist[]>([]);
-  const [chartAlbums, setChartAlbums] = useState<any[]>([]);
+  const visible = useArtistVisibility();
+  const [rawStations, setStations] = useState<MixItem[]>([]);
+  const stations = rawStations.filter(visible.mix);
+  const [rawDiscoveryArtists, setDiscoveryArtists] = useState<Artist[]>([]);
+  const discoveryArtists = rawDiscoveryArtists.filter(visible.artist);
+  const [rawNewReleases, setNewReleases] = useState<Album[]>([]);
+  const newReleases = rawNewReleases.filter(visible.recording);
+  const [rawRecentItems, setRecentItems] = useState<MixItem[]>([]);
+  const recentItems = rawRecentItems.filter(visible.mix);
+  const [rawChartTracks, setChartTracks] = useState<Track[]>([]);
+  const chartTracks = rawChartTracks.filter(visible.recording);
+  const [rawChartArtists, setChartArtists] = useState<Artist[]>([]);
+  const chartArtists = rawChartArtists.filter(visible.artist);
+  const [rawChartAlbums, setChartAlbums] = useState<any[]>([]);
+  const chartAlbums = rawChartAlbums.filter(visible.recording);
   const [chartInfo, setChartInfo] = useState<ChartsData | null>(null);
   const [chartsLoading, setChartsLoading] = useState(true);
   const [chartRetrying, setChartRetrying] = useState(false);
-  const [recentTracks, setRecentTracks] = useState<Track[]>([]);
+  const [rawRecentTracks, setRecentTracks] = useState<Track[]>([]);
+  const recentTracks = rawRecentTracks.filter(visible.recording);
 
   const playTrack = usePlayerStore((state) => state.playTrack);
   const setQueue = usePlayerStore((state) => state.setQueue);
   const user = useUserStore((state) => state.user);
   const authStatus = useUserStore(state => state.authStatus);
   const initUser = useUserStore(state => state.initUser);
-  const favorites = useUserStore((state) => state.favorites);
-  const followed = useUserStore((state) => state.followedArtists);
+  const rawFavorites = useUserStore((state) => state.favorites);
+  const favorites = rawFavorites.filter(visible.recording);
+  const rawFollowed = useUserStore((state) => state.followedArtists);
+  const followed = rawFollowed.filter(visible.artist);
   const soundcloudSearch = useSettingsStore((state) => state.soundcloudSearch);
   const visibleFavoritesForSeeds = soundcloudSearch ? favorites : favorites.filter(track => !track.id.startsWith('sc_'));
   const trustedArtists = new Set([...followed.map(artist => artist.name), ...visibleFavoritesForSeeds.map(track => track.artist_name)].map(artistKey));
@@ -85,7 +97,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     return trustedArtists.has(artistKey(seed));
   };
   const dailyMixes = (homeMixes.owner !== owner ? [] : homeMixes.filtered ? homeMixes.daily : homeMixes.daily.filter(hasTrustedSeed))
-    .map(mix => {
+    .filter(visible.mix).map(mix => {
       const number = /^daily-mix-(\d+)$/.exec(mix.id)?.[1];
       return number ? { ...mix, title: `Микс ${number}`, title_en: `Mix ${number}`, banner_text: `Микс ${number}` } : mix;
     });
@@ -93,9 +105,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   const specialMixes = dailyMixes.filter(mix => mix.type !== 'daily_mix');
   const artistClusters = homeMixes.owner === owner ? (homeMixes.artistClusters ?? []) : [];
   const familiarMixes = [...specialMixes.filter(mix => mix.id === 'discover-weekly'),
-    ...artistClusters.filter(mix => homeMixes.filtered || hasTrustedSeed(mix)),
+    ...artistClusters.filter(visible.mix).filter(mix => homeMixes.filtered || hasTrustedSeed(mix)),
     ...specialMixes.filter(mix => mix.id !== 'discover-weekly')];
-  const bestMixes = homeMixes.owner !== owner ? [] : homeMixes.filtered ? homeMixes.best : homeMixes.best.filter(hasTrustedSeed);
+  const bestMixes = (homeMixes.owner !== owner ? [] : homeMixes.filtered ? homeMixes.best : homeMixes.best.filter(hasTrustedSeed)).filter(visible.mix);
   const t = useSettingsStore((state) => state.t);
   const { haptic } = useTelegram();
 
@@ -324,6 +336,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const visibleRecentTracks = soundcloudSearch ? recentTracks : recentTracks.filter(track => !track.id.startsWith('sc_'));
   const visibleShelfEntries = shelfEntries.filter(entry =>
+    (!entry.mix || visible.mix(entry.mix)) && (!entry.track || visible.recording(entry.track)) &&
     (filter !== 'mixes' || entry.mix) && (soundcloudSearch || !entry.track || !entry.track.id.startsWith('sc_'))
   );
   useBrowseWarmup(visibleRecentTracks.length > 0 ? visibleRecentTracks : chartTracks, 'home', filter !== 'mixes');

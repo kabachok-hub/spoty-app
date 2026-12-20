@@ -22,6 +22,7 @@ function load(file, deps) {
   } }).outputText;
   const exp = {};
   vm.runInNewContext(code, { exports: exp, require(id) {
+    if (id.endsWith('/useArtistVisibility')) return {useArtistVisibility:()=>({artist:()=>true,recording:()=>true,mix:()=>true})};
     if (id.endsWith('.css')) return {};
     if (id === 'react/jsx-runtime') return JSX;
     if (id === 'lucide-react') return icons;

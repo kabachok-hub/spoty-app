@@ -34,12 +34,13 @@ export async function collectLibrary(source:ImportSource, signal:AbortSignal, pr
     } else await send('go',route);
     if(startedReading) progress('Открываю «'+label+'»…');
     const all=new Map<string,Item>();
-    let restarts=0,stable=0,previous='',lastChange=Date.now(), resumed=false, visibleSince=0;
+    let emptyReads=0,restarts=0,stable=0,previous='',lastChange=Date.now(), resumed=false, visibleSince=0;
     while (true) {
       check();
       await pause(650);
       check();
       const page=(await send('read')).snapshot;
+      if(page?.home && resumed && source==='yandex') startedReading=true;
       if(page?.home && startedReading && route!=='/collection'){skipped.push(label);break;}
       if (page?.home && !resumed && !startedReading) {
         resumed=true;
@@ -47,7 +48,9 @@ export async function collectLibrary(source:ImportSource, signal:AbortSignal, pr
         lastChange=Date.now();
         continue;
       }
-      if (page?.path===route && Array.isArray(page.rows)) {
+      const likesRedirect=source==='yandex' && (route==='/collection/tracks' || /^\/users\/[\w.-]+\/playlists\/3$/.test(route)) &&
+        /^\/playlists\/lk\.[\w-]+$/.test(page?.path || '');
+      if (page && (page.path===route || likesRedirect) && Array.isArray(page.rows)) {
         if(page.missed && !skipped.includes('Карточки без ссылки или исполнителя')) skipped.push('Карточки без ссылки или исполнителя');
         visibleSince ||= Date.now();
         if(source==='spotify' && route==='/collection/tracks' && !page.rows.length && !all.size){
@@ -56,6 +59,11 @@ export async function collectLibrary(source:ImportSource, signal:AbortSignal, pr
           if(!page.signed)throw Error('Spotify не показал медиатеку.');
         }
         if (page.rows.length || page.signed) startedReading=true;
+        if(source==='yandex' && !all.size && !page.rows.length && startedReading){
+          progress('Жду загрузки раздела «'+label+'»…');
+          if(++emptyReads>=18){skipped.push(label);break;}
+          continue;
+        }
         if(!startedReading && Date.now()-visibleSince>20000) throw Error('Страница открылась, но Spoty не увидел записи в разделе «'+label+'». Попробуй импорт файла.');
         for (const item of page.rows) {
           if (!item || typeof item.href!=='string' || item.href.length>300 || !clean(item.name)) continue;
@@ -98,15 +106,17 @@ export async function collectLibrary(source:ImportSource, signal:AbortSignal, pr
   try {
     progress(source==='yandex' ? 'Войди в Яндекс ID. После входа откроются плейлисты.' : 'Войди в Spotify. После входа откроются любимые треки.');
     const yandexLists = source==='yandex' ? await read('/collection/playlists',labels.playlists) : null;
-    const liked = yandexLists?.find(p=>/^\/users\/[\w.-]+\/playlists\/3$/.test(p.href))
+    const liked = yandexLists?.find(p=>/^\/(?:users\/[\w.-]+\/playlists\/3|playlists\/lk\.[\w-]+)$/.test(p.href))
       ?? yandexLists?.find(p=>/^(мне нравится|любимые треки|liked songs|liked tracks)$/i.test(p.name));
-    if(yandexLists && !liked) skipped.push(labels.tracks);
     let overview:Item[]=[];
     for(const kind of ['tracks','artists','albums'] as const) {
       if(kind==='artists' && source==='spotify') overview=await read('/collection','Моя медиатека');
-      const route = yandexLists && kind==='tracks' ? liked?.href : '/collection/'+kind;
+      const route = liked && kind==='tracks' ? liked.href : '/collection/'+kind;
       if(route){
         const entries=kind!=='tracks' && overview.some(r=>r.category===kind.slice(0,-1)) ? [] : await read(route,labels[kind]);
+        if(kind==='tracks' && liked && !entries.length){
+          entries.push(...await read('/collection/tracks',labels.tracks));
+        }
         if(kind!=='tracks') for(const item of overview.filter(r=>r.category===kind.slice(0,-1))){
           if(!entries.some(r=>r.href===item.href || (r.name===item.name && r.artist===item.artist))) entries.push(item);
         }
@@ -124,13 +134,13 @@ export async function collectLibrary(source:ImportSource, signal:AbortSignal, pr
     if(overview.length && skipped.includes('Моя медиатека')) skipped.splice(skipped.indexOf('Моя медиатека'),1);
     for(const playlist of lists){
       if(playlist===liked) continue;
-      if(!/^\/(playlists?\/[\w-]+|users\/[\w.-]+\/playlists\/\d+)$/.test(playlist.href)) continue;
+      if(!/^\/(playlists?\/(?:lk\.)?[\w-]+|users\/[\w.-]+\/playlists\/\d+)$/.test(playlist.href)) continue;
       const tracks=(await read(playlist.href,playlist.name)).map(ref);
       if(tracks.length) library.playlists.push({key:source==='spotify'?playlist.href.split('/')[2]:playlist.href,name:playlist.name,tracks,description:''});
     }
     check();
     if(!Object.values(library).some(items=>items.length)) throw Error('Сайт не показал записи медиатеки. Попробуй импорт файла.');
-    return {library,skipped};
+    return {library,skipped:[...new Set(skipped)]};
   } finally {
     signal.removeEventListener('abort',close);
     close();

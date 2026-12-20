@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../../hooks/useArtistVisibility';
 import { useState } from 'react';
 import { Library, Plus, Music, Search } from 'lucide-react';
 import { LikedSongsArt } from '../cards/LikedSongsArt';
@@ -8,8 +9,11 @@ import { artistKey } from '../../store/recommendationPreferences';
 export function DesktopLibrary() {
   const [query, setQuery] = useState('');
   const playlists = useUserStore(s => s.playlists);
-  const artists = useUserStore(s => s.followedArtists);
-  const favorites = useUserStore(s => s.favorites);
+  const visible = useArtistVisibility();
+  const rawArtists = useUserStore(s => s.followedArtists);
+  const artists = rawArtists.filter(visible.artist);
+  const rawFavorites = useUserStore(s => s.favorites);
+  const favorites = rawFavorites.filter(visible.recording);
   const navigate = useNavigationStore(s => s.navigateTo);
   const currentView = useNavigationStore(s => s.currentView);
   const openArtist = useNavigationStore(s => s.openArtist);

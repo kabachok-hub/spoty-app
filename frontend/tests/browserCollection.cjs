@@ -34,3 +34,18 @@ test('Closing the browser cancels before any transfer',async()=>{
   const collect=flow(async(_,d)=>d.action==='start'?{id:'one'}:{closed:true});
   await assert.rejects(collect('spotify',new AbortController().signal,()=>{}),/отменён/);
 });
+
+for(const legacy of [false,true]) test('Yandex delayed tracks after '+(legacy?'empty likes':'no likes link'),async()=>{
+  let path,reads=0;
+  const collect=flow(async(_,data)=>{
+    if(data.action==='close')return {};
+    if(data.route){path=data.route;reads=0;return {id:'one'}}
+    const rows=[];
+    if(legacy && path==='/collection/playlists')rows.push({href:'/users/test/playlists/3',name:'Мне нравится'});
+    if(path==='/collection/tracks' && ++reads>=14)rows.push({href:'/album/12/track/1',name:'Test',artist:'Singer'});
+    return {snapshot:{path:path==='/collection/tracks'?'/playlists/lk.abc-123':path,signed:true,rows,end:true,height:500}};
+  });
+  const {library,skipped}=await collect('yandex',new AbortController().signal,()=>{});
+  assert.equal(library.tracks[0].name,'Test');
+  assert.ok(!skipped.includes('Любимые треки'));
+});

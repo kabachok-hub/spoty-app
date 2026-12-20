@@ -7,7 +7,7 @@ const api={getMixTracks:async(q,l,f,id)=>{calls.push({q,id});return [t('old'),t(
 const {planContinuation}=load('src/services/autoplay.ts',{'../api/client':{api,apiClient:{get:async()=>({data:{daily_mixes:[A,B,C],best_mixes:[]}})}}});
 function create(factory){let state;const get=()=>state,set=p=>{state={...state,...(typeof p==='function'?p(state):p)};};state=factory(set,get);const hook=f=>f(state);hook.getState=get;hook.setState=set;return hook;}
 let resolve;
-const storeModule=load('src/store/playerStore.ts',{'zustand':{create},'../hooks/listeningFeedback':{finishListening(){},interruptListening(){}},'../services/autoplay':{planContinuation:()=>new Promise(r=>resolve=r)},'../api/client':{api},'./recommendationPreferences':{excludedFromMix:()=>false,isHiddenTrack:()=>false,isAutomaticMix:()=>false}});
+const storeModule=load('src/store/playerStore.ts',{'zustand':{create},'../hooks/listeningFeedback':{finishListening(){},interruptListening(){}},'../services/autoplay':{planContinuation:()=>new Promise(r=>resolve=r)},'../api/client':{api},'./recommendationPreferences':{artistBlocked:()=>false,excludedFromMix:()=>false,isHiddenTrack:()=>false,isAutomaticMix:()=>false}});
 const {usePlayerStore:store,ensureAutoplay}=storeModule;
 const {tracksForPlayingMix}=storeModule;
 const origin={...A,ownerId:123};const pinned=[{...t('first'),playback_context:origin},{...t('second'),playback_context:origin},{...t('tail'),playback_context:B}];
@@ -46,5 +46,5 @@ assert.equal(tracksForPlayingMix(pinned,origin,{...origin,query:'different'},123
  store.setState({repeatMode:'all'});store.getState().nextTrack();assert.equal(store.getState().currentTrack.id,'manual');assert.equal(store.getState().isPlaying,true);
  store.setState({repeatMode:'one'});store.getState().nextTrack();assert.equal(store.getState().seekTarget,0);
  store.setState({repeatMode:'off'});const empty=ensureAutoplay();store.getState().nextTrack();resolve([]);await empty;assert.equal(store.getState().isPlaying,false);assert(store.getState().playbackError);
- console.log('Autoplay passed: actual A → B → C, separate radio, exclusions, boundary context, no implicit repeat, shared prefetch, pause, stale queue guard, repeat modes and unavailable recovery.');
+ console.log('Autoplay passed: actual A в†’ B в†’ C, separate radio, exclusions, boundary context, no implicit repeat, shared prefetch, pause, stale queue guard, repeat modes and unavailable recovery.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

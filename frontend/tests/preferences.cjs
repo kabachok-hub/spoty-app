@@ -43,6 +43,29 @@ const tracks=[{id:'1',title:'Цветы',artist_name:'Тёмный принц',d
  player.getState().setQueue([tracks[0]],0,{id:'mix',query:'Seed',type:'mix'});
  await user.getState().toggleDislike(tracks[0]);assert.equal(player.getState().isPlaying,false);assert.equal(player.getState().queue.length,0);
  assert.equal(player.getState().currentTrack.id,'1');
+ // Hiding everywhere upgrades a mix-only mute and skips even explicitly queued songs.
+ player.getState().setQueue(tracks,1,{id:'album',query:'',type:'album'});
+ user.getState().toggleMixArtist(artist);
+ user.getState().toggleMixArtist({...artist,everywhere:true});
+ const vis=preferences.artistVisibility(user.getState().mutedArtists);
+ assert.equal(vis.artist(artist),false);
+ assert.equal(vis.artist({id:'55',name:'Artist'}),true);
+ assert.equal(vis.recording({...tracks[0],artist_name:'Another, Artist'}),false);
+ assert.equal(vis.recording({...tracks[0],artists:[artist]}),false);
+ assert.equal(vis.recording({...tracks[0],artist_name:'Artist 2'}),true);
+ assert.equal(vis.mix({query:'cluster:Artist|Another'}),false);
+ assert.equal(player.getState().currentTrack.id,'1');
+ assert.equal(player.getState().queue.length,1);
+ player.getState().playNext(tracks[2]);player.getState().addToQueue(tracks[2]);
+ player.getState().playTrack(tracks[1],tracks);
+ assert.equal(player.getState().queue.length,1);
+ user.getState().toggleMixArtist({...artist,everywhere:true});
+ assert.equal(preferences.artistBlocked(tracks[1]),false);
+ player.getState().setQueue([tracks[1]],0);
+ user.getState().toggleMixArtist({...artist,everywhere:true});
+ assert.equal(player.getState().currentTrack,null);
+ assert.equal(player.getState().isPlaying,false);
+ user.getState().toggleMixArtist({...artist,everywhere:true});
  // Rapid repeated taps share a request instead of racing writes.
  api.addDislike=()=>{adds++;return new Promise(resolve=>resolvePending=resolve);};
  const pending=user.getState().toggleDislike(tracks[2]);const before=adds;

@@ -5,7 +5,7 @@ const reader = fs.readFileSync(path.join(__dirname,'renderer','collection-reader
 let active;
 function destination(base, route) {
   if (base==='https://open.spotify.com' && route==='/collection') return base+route;
-  if (!/^\/(collection\/(tracks|artists|albums|playlists)|playlists?\/[\w-]+|users\/[\w.-]+\/playlists\/\d+)$/.test(route)) throw Error('Invalid collection');
+  if (!/^\/(collection\/(tracks|artists|albums|playlists)|playlists?\/(?:lk\.)?[\w-]+|users\/[\w.-]+\/playlists\/\d+)$/.test(route)) throw Error('Invalid collection');
   return base + route;
 }
 async function collection(parent, data) {
@@ -15,7 +15,7 @@ async function collection(parent, data) {
     const base=source==='spotify'?'https://open.spotify.com':'https://music.yandex.ru';
     const target=destination(base,route);
     const win=new BrowserWindow({parent, width:1080,height:800,autoHideMenuBar:true,
-      webPreferences:{partition:'library-'+randomUUID(),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,devTools:false}});
+      webPreferences:{backgroundThrottling:false,partition:'library-'+randomUUID(),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,devTools:false}});
     const wc=win.webContents;
     if(source==='spotify') wc.setZoomFactor(0.8);
     const session=wc.session;
@@ -53,12 +53,14 @@ async function collection(parent, data) {
   if(wc.isLoadingMainFrame() || !wc.getURL().startsWith(base+'/')) return {};
   const url=new URL(wc.getURL());
   const routeNow=url.pathname.replace(/^\/intl-[a-z-]+\//,'/').replace(/\/$/,'');
-  if(base+routeNow!==active.target && !['','/home','/collection'].includes(routeNow))return {};
+  const likesRedirect=base==='https://music.yandex.ru' && /^\/playlists\/lk\.[\w-]+$/.test(routeNow) &&
+    (active.target===base+'/collection/tracks' || /^\/users\/[\w.-]+\/playlists\/3$/.test(active.target.slice(base.length)));
+  if(!likesRedirect && base+routeNow!==active.target && !['','/home','/collection'].includes(routeNow))return {};
   try {
     const snapshot=await wc.executeJavaScriptInIsolatedWorld(101,[{code:reader}]);
     if(snapshot?.rows && !win.isDestroyed()){
       if(!active || active.win!==win) return {};
-      if(!active.hidden && (snapshot.rows.length || snapshot.signed)){
+      if(!active.hidden && (snapshot.rows.length || (base==='https://open.spotify.com' && snapshot.signed))){
         active.hidden=true;
         win.hide();
         if(!parent.isDestroyed())parent.focus();

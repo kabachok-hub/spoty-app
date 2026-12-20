@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../hooks/useArtistVisibility';
 import { useSettingsStore } from '../store/settingsStore';
 import React, { useState } from 'react';
 import { Plus, Heart, Music, Search, UsersRound } from 'lucide-react';
@@ -30,12 +31,15 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
   const user = useUserStore(state => state.user);
   const isSignedIn = !!user && user.telegram_id !== 999999999;
   const playlists = useUserStore((state) => state.playlists);
-  const favorites = useUserStore((state) => state.favorites);
+  const visible = useArtistVisibility();
+  const rawFavorites = useUserStore((state) => state.favorites);
+  const favorites = rawFavorites.filter(visible.recording);
   const likedOpen = useNavigationStore(state => state.currentView.type === 'liked_songs');
-  const dislikes = useUserStore(s => s.dislikes);
+  const dislikes = useUserStore(s => s.dislikes).filter(visible.recording);
   const mutedArtists = useUserStore(s => s.mutedArtists);
   const toggleMixArtist = useUserStore(s => s.toggleMixArtist);
-  const followedArtists = useUserStore((state) => state.followedArtists);
+  const rawFollowedArtists = useUserStore((state) => state.followedArtists);
+  const followedArtists = rawFollowedArtists.filter(visible.artist);
   const createPlaylist = useUserStore((state) => state.createPlaylist);
   const { haptic } = useTelegram();
   const t = useSettingsStore(state => state.t);
@@ -146,11 +150,11 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       </div>
 
       {activeTab === 'hidden' && <section className="space-y-3">
-        <h2 className="text-lg font-bold">Не предлагать в рекомендациях</h2>
+        <h2 className="text-lg font-bold">Скрытые исполнители и треки</h2>
         {mutedArtists.map(artist => <div key={artist.id || artist.name} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3">
-          <span>{artist.name}</span><button className="min-h-11 text-sm text-emerald-300" onClick={() => toggleMixArtist(artist)}>Вернуть в миксы</button>
+          <span>{artist.name}<small className="block text-zinc-400">{artist.everywhere ? "Скрыт на этом устройстве" : "Только в миксах"}</small></span><button className="min-h-11 text-sm text-emerald-300" onClick={() => toggleMixArtist(artist)}>{artist.everywhere ? 'Вернуть' : 'Вернуть в миксы'}</button>
         </div>)}
-        <p className="text-sm text-zinc-400">Эти записи не попадают в ваши миксы и радио. Их можно слушать вручную или вернуть в рекомендации.</p>
+        <p className="text-sm text-zinc-400">Скрытие исполнителя сохраняет подписку и любимые треки. Отдельно скрытые песни не попадают в ваши миксы и радио. Их можно слушать вручную или вернуть в рекомендации.</p>
         {dislikes.length === 0 ? <p className="text-zinc-500 py-8 text-center">Скрытых треков пока нет</p> : dislikes.map(track =>
           <div key={track.id} className="rounded-xl bg-white/5 p-2">
             <TrackRow track={track} showIndex={false} />

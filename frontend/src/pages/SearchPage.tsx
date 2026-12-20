@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../hooks/useArtistVisibility';
 import '../platform/spoty-discovery-design.css';
 import { useBrowseWarmup } from '../platform/useBrowseWarmup';
 import { useSettingsStore } from '../store/settingsStore';
@@ -31,10 +32,14 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   const [retry, setRetry] = useState(0);
   const [activeType, setActiveType] = useState<SearchCategory>('all');
   const [loading, setLoading] = useState(false);
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [artists, setArtists] = useState<Artist[]>([]);
+  const visible = useArtistVisibility();
+  const [rawTracks, setTracks] = useState<Track[]>([]);
+  const tracks = rawTracks.filter(visible.recording);
+  const [rawArtists, setArtists] = useState<Artist[]>([]);
+  const artists = rawArtists.filter(visible.artist);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [albums, setAlbums] = useState<Album[]>([]);
+  const [rawAlbums, setAlbums] = useState<Album[]>([]);
+  const albums = rawAlbums.filter(visible.recording);
   useBrowseWarmup(tracks, 'search', !loading && !searchError && !!query.trim());
   const { haptic } = useTelegram();
   const t = useSettingsStore(state => state.t);

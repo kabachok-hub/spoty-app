@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../hooks/useArtistVisibility';
 import { MoodRadio } from '../components/layout/MoodRadio';
 import React, { useEffect, useState } from 'react';
 import { Play, Globe, RefreshCw } from 'lucide-react';
@@ -20,6 +21,7 @@ type ChartKind = 'russian' | 'global';
 interface ChartState { data: ChartsData | null; loading: boolean; error: boolean }
 
 export const ChartsPage: React.FC<ChartsPageProps> = ({ onSelectAlbum }) => {
+  const visible = useArtistVisibility();
   const [sections, setSections] = useState<Record<ChartKind, ChartState>>({
     russian: { data: null, loading: true, error: false },
     global: { data: null, loading: true, error: false },
@@ -57,7 +59,7 @@ export const ChartsPage: React.FC<ChartsPageProps> = ({ onSelectAlbum }) => {
 
       {(['russian', 'global'] as ChartKind[]).map(kind => {
         const section = sections[kind];
-        const tracks = section.data?.tracks || [];
+        const tracks = section.data?.tracks.filter(visible.recording) || [];
         return (
           <section key={kind} aria-busy={section.loading}>
             <div className="flex items-center justify-between gap-3 mb-2">
@@ -95,7 +97,7 @@ export const ChartsPage: React.FC<ChartsPageProps> = ({ onSelectAlbum }) => {
         <h2 className="text-lg font-bold text-white mb-1">Альбомы из популярных треков</h2>
         <p className="text-xs text-zinc-400 mb-3">В порядке появления в подборке Deezer.</p>
         <ScrollableRow>
-          {sections.global.data?.albums.slice(0, 15).map(album => (
+          {sections.global.data?.albums.filter(visible.recording).slice(0, 15).map(album => (
             <button key={album.id} onClick={() => { haptic.impact('light'); onSelectAlbum(album.id); }} className="w-28 flex-shrink-0 text-left group">
               <div className="aspect-square rounded-xl overflow-hidden mb-1.5 shadow-lg">
                 <img src={album.cover_url || '/placeholder.png'} alt={album.title} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />

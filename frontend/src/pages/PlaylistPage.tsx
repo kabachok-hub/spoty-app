@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../hooks/useArtistVisibility';
 import { OfflineDownloadButton } from '../components/player/OfflinePanel';
 import { useSettingsStore } from '../store/settingsStore';
 import React, { useEffect, useState } from 'react';
@@ -23,7 +24,9 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
 }) => {
   const [loading, setLoading] = useState(true);
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const visible = useArtistVisibility();
+  const [rawTracks, setTracks] = useState<Track[]>([]);
+  const tracks = rawTracks.filter(visible.recording);
 
   const favorites = useUserStore((state) => state.favorites);
   const deletePlaylist = useUserStore((state) => state.deletePlaylist);

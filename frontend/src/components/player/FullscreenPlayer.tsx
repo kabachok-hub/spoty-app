@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../../hooks/useArtistVisibility';
 import { heartFeedback } from '../../platform/heartFeedback';
 import { ArtistNames, useTrackArtistCredits } from './ArtistNames';
 import { hasMutedArtist, isAutomaticMix } from '../../store/recommendationPreferences';
@@ -95,7 +96,9 @@ export const FullscreenPlayer: React.FC = () => {
   const [sleepTimerOpen, setSleepTimerOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
-  const [similarTracks, setSimilarTracks] = useState<Track[]>([]);
+  const visible = useArtistVisibility();
+  const [rawSimilarTracks, setSimilarTracks] = useState<Track[]>([]);
+  const similarTracks = rawSimilarTracks.filter(visible.recording);
   const [loadingSimilar, setLoadingSimilar] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);

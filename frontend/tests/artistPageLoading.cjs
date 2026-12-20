@@ -41,6 +41,7 @@ function setup(language = 'ru') {
   const settings = { language, soundcloudSearch: false, t: (key) => key };
   const navigation = { openAlbum: noop };
   const mocks = {
+    '../hooks/useArtistVisibility': {useArtistVisibility:()=>({artist:()=>true,recording:()=>true})},
     'react': react,
     'react/jsx-runtime': jsx,
     'lucide-react': Object.fromEntries(['Play', 'Pause', 'Shuffle', 'Check', 'Plus', 'BadgeCheck'].map((name) => [name, name])),

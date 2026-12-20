@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../../hooks/useArtistVisibility';
 import React, { useEffect, useState } from 'react';
 import { X, Play, Bell, Sparkles } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -41,6 +42,7 @@ export const NotificationsDrawer: React.FC = () => {
   const [openingArtist, setOpeningArtist] = useState<string>();
   const [artistError, setArtistError] = useState<string>();
   const user = useUserStore(s => s.user);
+  const visible = useArtistVisibility();
   const following = useUserStore(s => s.followedArtists);
 
   useEffect(() => {
@@ -51,7 +53,7 @@ export const NotificationsDrawer: React.FC = () => {
       try {
         const res = await apiClient.get('/notifications');
         if (cancelled) return;
-        const list = res.data?.notifications || [];
+        const list = (res.data?.notifications || []).filter(visible.recording);
         setItems(list);
         const key = `spoty_seen_releases_${user.telegram_id}`;
         let seen: string[] = [];
@@ -67,7 +69,7 @@ export const NotificationsDrawer: React.FC = () => {
     }
     fetchNotifications();
     return () => { cancelled = true; };
-  }, [setUnreadCount, isOpen, user?.telegram_id, following, retry]);
+  }, [setUnreadCount, isOpen, user?.telegram_id, following, retry, visible]);
 
   if (!isOpen) return null;
 

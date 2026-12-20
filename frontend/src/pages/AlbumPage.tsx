@@ -1,3 +1,4 @@
+import { useArtistVisibility } from '../hooks/useArtistVisibility';
 import { ArtistNames } from '../components/player/ArtistNames';
 import { OfflineDownloadButton } from '../components/player/OfflinePanel';
 import React, { useEffect, useState } from 'react';
@@ -20,7 +21,9 @@ interface AlbumPageProps {
 export const AlbumPage: React.FC<AlbumPageProps> = ({ albumId, onBack }) => {
   const [loading, setLoading] = useState(true);
   const [album, setAlbum] = useState<Album | null>(null);
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const visible = useArtistVisibility();
+  const [rawTracks, setTracks] = useState<Track[]>([]);
+  const tracks = rawTracks.filter(visible.recording);
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
 
   const setQueue = usePlayerStore((state) => state.setQueue);

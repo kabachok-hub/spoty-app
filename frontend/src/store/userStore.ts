@@ -118,6 +118,7 @@ export const useUserStore = create<UserState>((set, get) => ({
         dislikes: get().user?.telegram_id === owner ? get().dislikes : [],
         favoriteIds: new Set(favorites.map(track => track.id)),
       });
+      usePlayerStore.getState().pruneDislikedRecommendations();
       authenticated = true;
       api.pingPresence(user.telegram_id);
 

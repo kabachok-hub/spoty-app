@@ -6,14 +6,14 @@
   if (document.querySelector('input[type=password], [data-testid="login-button"], [data-testid="login-button-link"]')) return null
   const signed = !!document.querySelector('[data-testid="user-widget-link"],[data-testid="user-widget-avatar"],[class*="UserProfile_root"],[class*="UserAvatar_root"]')
   if (path === '' || path === '/home' || (!spotify && path === '/collection')) return signed ? {home:true} : null
-  if (path!=='/collection' && !/^\/(collection\/(tracks|artists|albums|playlists)|playlists?\/[\w-]+|users\/[\w.-]+\/playlists\/\d+)$/.test(path)) return null
+  if (path!=='/collection' && !/^\/(collection\/(tracks|artists|albums|playlists)|playlists?\/(?:lk\.)?[\w-]+|users\/[\w.-]+\/playlists\/\d+)$/.test(path)) return null
   if (spotify && /продолжить в приложении spotify|continue in the spotify app/i.test(document.body?.innerText||'')) {
     const close=[...document.querySelectorAll('button,[role=button],a')].find(el=>
       /^(закрыть|close)$/i.test(el.innerText?.trim()) && el.getClientRects().length &&
       (!el.href || el.href===location.href || el.getAttribute('href')==='#'))
     if(close){close.click();return null}
   }
-  const root = document.querySelector('main,[role=main],[class*="MainPage_root"]') || (spotify && document.body)
+  const root = document.querySelector('main,[role=main],[class*="MainPage_root"]') || (spotify ? document.body : document.querySelector('[class*="CollectionPage"],[class*="PlaylistPage"],[class*="Page_root"]'))
   if (!root) return null
   const kind = path.startsWith('/collection/') ? path.split('/').pop() : 'tracks'
   const text = el => (el?.innerText || el?.getAttribute('title') || '').trim().split('\n')[0].trim().slice(0,250)
@@ -92,6 +92,22 @@
   }
   const expected=spotify && path==='/collection/tracks' ? Number((root.innerText||'').slice(0,400).match(/(\d+)\s+(?:трек(?:ов|а)?|songs?|tracks?)(?:\s|$|,|•)/i)?.[1])||undefined : undefined
   let first
+  // Some Yandex rows have a play button and title instead of a track link.
+  const cardsY = '[class*="HorizontalCardContainer_root"],[class*="HorizontalCard_root"],[class*="Track_root"],[data-test-id="TRACK"],[data-testid="track"],[role=listitem],li'
+  const excludedY = 'footer,nav,aside,[hidden],[aria-hidden=true],[class*="Recommendation"],[class*="PlayerBar"],[class*="SimilarTracks"]'
+  const yArtist = row => links(row,'artist').map(text).find(Boolean) || text(row.querySelector('[class*="_artists"],[class*="_artistName"],[class*="Meta_artist"]'))
+  if(!spotify && kind==='tracks'){
+    for(const row of root.querySelectorAll(cardsY)){
+      if(row.closest(excludedY) || links(row,'track').length)continue
+      const titles=row.querySelectorAll('[class*="Meta_title"],[class*="Track_title"],[data-test-id="TRACK_TITLE"]')
+      if(titles.length!==1)continue
+      const name=text(titles[0]),artist=yArtist(row)
+      if(!artist || !name)continue
+      const album=text(links(row,'album')[0])
+      rows.push({href:'row:'+JSON.stringify([artist,name,album]).slice(0,296),name,artist,album})
+      first ||= row
+    }
+  }
   const singular = kind.slice(0,-1)
   const anchors = links(root,singular)
   if (kind === 'playlists' && spotify) {
@@ -101,25 +117,29 @@
   if (kind === 'playlists' && !spotify) {
     anchors.push(...links(root,'playlists'))
     for (const a of links(document,'playlists')) {
-      if (!root.contains(a) && /^\/users\/[\w.-]+\/playlists\/3\/?$/.test(a.pathname)) anchors.push(a)
+      if (!root.contains(a) && /^\/(?:users\/[\w.-]+\/playlists\/3|playlists\/lk\.[\w-]+)\/?$/.test(a.pathname)) anchors.push(a)
     }
   }
   for (const a of anchors) {
     const href = a.pathname.replace(/^\/intl-[a-z-]+\//, '/').replace(/\/$/, '')
-    if (!/^(?:\/(?:album\/\d+\/)?(?:track|artist|album|playlist|playlists)\/[\w-]+|\/users\/[\w.-]+\/playlists\/\d+)$/.test(href)) continue
+    if (!/^(?:\/(?:album\/\d+\/)?(?:track|artist|album|playlist|playlists)\/[\w-]+|\/playlists\/lk\.[\w-]+|\/users\/[\w.-]+\/playlists\/\d+)$/.test(href)) continue
     let row = a.closest('[data-testid="tracklist-row"], [role=row], [data-testid="card-container"], [class*="Track_root"], [class*="Card_root"], li, article')
+    if(!spotify){
+      if(a.closest(excludedY)) continue
+      row=a.closest(cardsY+', [class*="Card_root"], [role=row], article') || row
+    }
     if (!row) {
       row = a.parentElement
-      for (let i=0; row && i<5 && !links(row,'artist').length && row.parentElement!==root; i++) {
+      for (let i=0; row && row!==root && row.parentElement && i<5 && !links(row,'artist').length && row.parentElement!==root; i++) {
         if (new Set(links(row.parentElement,singular).map(x=>x.pathname)).size>1) break
         row = row.parentElement
       }
     }
     if (!row || row.closest('footer,[data-testid="recommendations"],[class*="Recommendations_root"]')) continue
-    if (kind==='tracks' && !row.matches('[data-testid="tracklist-row"],[role=row],[class*="Track_root"],li') && !row.closest('[role=grid],[role=list],[class*="TrackList"],[class*="PlaylistPage"]')) continue
+    if (kind==='tracks' && (spotify || !row.matches(cardsY)) && !row.matches('[data-testid="tracklist-row"],[role=row],[class*="Track_root"],li') && !row.closest('[role=grid],[role=list],[class*="TrackList"],[class*="PlaylistPage"]')) continue
     const name = text(a) || text(row.querySelector('[data-testid="card-title"],[class*="_title"],[dir=auto]'))
     if (!name || row.closest('[hidden],[aria-hidden=true]')) continue
-    const artist = links(row,'artist').map(text).find(Boolean) || ''
+    const artist = spotify ? links(row,'artist').map(text).find(Boolean) || '' : yArtist(row)
     if ((kind==='tracks' || kind==='albums') && !artist) continue
     const album = kind==='tracks' ? text(links(row,'album').find(x=>!x.pathname.includes('/track/'))) : ''
     const credits=spotify&&kind==='tracks'?links(row,'artist').map(a=>({name:text(a),id:a.pathname.split('/artist/')[1]?.split('/')[0]})):undefined
@@ -189,7 +209,7 @@
     }
   }
   const end = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 5
-  if(spotify && rows.length && !window.__musicLabStarted){
+  if(rows.length && !window.__musicLabStarted){
     window.__musicLabStarted=true
     scroller.scrollTop=0
     return {path,hasShelf:!!shelfNode,rows,end:false,layout:layout(),expected,scroll:0,height:scroller.scrollHeight,signed}

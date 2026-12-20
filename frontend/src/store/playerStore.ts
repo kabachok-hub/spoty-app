@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { planContinuation } from '../services/autoplay';
 import { Track } from '../api/types';
 import { api } from '../api/client';
-import { excludedFromMix, isHiddenTrack, isAutomaticMix } from './recommendationPreferences';
+import { artistBlocked, excludedFromMix, isHiddenTrack, isAutomaticMix } from './recommendationPreferences';
 
 // Shared by the prefetch hook and the exhausted-queue recovery path.
 let queueGeneration = 0;
@@ -243,6 +243,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     contextUri?: string,
     mixContext?: ActiveMixContext | null
   ) => {
+    if (artistBlocked(track)) return;
+    newQueue = newQueue?.filter(t => !artistBlocked(t));
     const state = get();
     set({playbackIntent:state.playbackIntent+1,recoveryPosition:null,playbackNotice:null});
     queueGeneration++;
@@ -458,6 +460,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   ) => {
     set({playbackIntent:get().playbackIntent+1,recoveryPosition:null,playbackNotice:null});
     queueGeneration++;
+    if (!isAutomaticMix(mixContext) && queue.some(artistBlocked)) {
+      const preceding = queue.slice(0, startIndex).filter(t => !artistBlocked(t)).length;
+      queue = queue.filter(t => !artistBlocked(t));
+      if (!queue.length) return;
+      startIndex = Math.min(preceding, queue.length - 1);
+    }
     if (isAutomaticMix(mixContext)) {
       const preceding = queue.slice(0, startIndex).filter(t => !excludedFromMix(t)).length;
       queue = queue.filter(t => !excludedFromMix(t));
@@ -494,14 +502,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   addToQueue: (track: Track) => {
-    if (track.recommended_automatically && excludedFromMix(track)) return;
+    if (artistBlocked(track) || (track.recommended_automatically && excludedFromMix(track))) return;
     const { queue } = get();
     set({ queue: [...queue, track] });
     savePlayerState(get());
   },
 
   playNext: (track: Track) => {
-    if (track.recommended_automatically && excludedFromMix(track)) return;
+    if (artistBlocked(track) || (track.recommended_automatically && excludedFromMix(track))) return;
     const state = get();
     if (!state.currentTrack) {
       get().playTrack(track, [track]);
@@ -522,9 +530,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   pruneDislikedRecommendations: () => {
     const state = get();
     const automatic = isAutomaticMix(state.activeMix);
-    const queue = state.queue.filter((t, index) => !(automatic || t.recommended_automatically) || t.queued_next ||
-      (index === state.queueIndex ? !isHiddenTrack(t) : !excludedFromMix(t)));
-    if (queue.length === state.queue.length) return;
+    const queue = state.queue.filter((t, index) => !artistBlocked(t) && (!(automatic || t.recommended_automatically) || t.queued_next ||
+      (index === state.queueIndex ? !isHiddenTrack(t) : !excludedFromMix(t))));
+    const blockedCurrent = !!state.currentTrack && artistBlocked(state.currentTrack);
+    if (!blockedCurrent && queue.length === state.queue.length) return;
+    queueGeneration++;
     const currentIndex = queue.findIndex(t => t.id === state.currentTrack?.id);
     if (currentIndex >= 0) {
       set({ queue, queueIndex: currentIndex });
@@ -532,7 +542,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const next = state.queue.slice(state.queueIndex + 1).find(t => queue.some(q => q.id === t.id)) || queue[0] || null;
       if (!next) {
         // Keep paused metadata so the existing audio hook can stop the native element.
-        set({ queue: [], queueIndex: 0, isPlaying: false });
+        set({ queue: [], queueIndex: 0, isPlaying: false, ...(blockedCurrent ? {currentTrack:null, currentTime:0, duration:0, activeMix:null, autoplayPending:false} : {}) });
       } else set({ queue, currentTrack: next, queueIndex: Math.max(0, queue.findIndex(t => t.id === next.id)),
         isPlaying: state.isPlaying, currentTime: 0, seekTarget: 0,
         duration: next.duration || 0, playToken: Date.now() });
