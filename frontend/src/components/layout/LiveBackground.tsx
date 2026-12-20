@@ -551,10 +551,10 @@ export const LiveBackground: React.FC = () => {
       ? 'object-bottom'
       : 'object-center';
 
-  const panClass = bgMobileEffect === 'pan' ? 'animate-bg-pan' : '';
+  const panClass = bgFit!=='contain' && bgMobileEffect === 'pan' ? 'animate-bg-pan' : '';
 
   const dynamicTransform =
-    bgMobileEffect === 'tilt'
+    bgFit!=='contain' && bgMobileEffect === 'tilt'
       ? `translate3d(${tilt.x}px, ${tilt.y}px, 0) scale(1.12)`
       : undefined;
 
@@ -637,7 +637,7 @@ export const LiveBackground: React.FC = () => {
             key={videoSrc}
             ref={backgroundVideo}
             onPlaying={() => { playedBackground.current = videoSrc; }}
-            preload={budget.freezeVideo && bgType === 'video_preset' ? 'none' : 'auto'}
+            preload={hidden || budget.freezeVideo ? 'none' : 'auto'}
             poster={bgType === 'video_preset' ? selectedPreset.previewUrl : undefined}
             loop
             muted
@@ -685,6 +685,8 @@ export const LiveBackground: React.FC = () => {
               bgFit === 'cover' ? 'object-cover' : bgFit === 'ambient' ? 'object-cover' : 'object-contain'
             }`}
             style={{
+              animation: bgFit!=='contain' && customBgUrl.endsWith('#spoty-pan') && !budget.freezeVideo && visualMode!=='economy' ? 'spotyWorkshopPan 25s ease-in-out infinite alternate' : undefined,
+              animationPlayState: hidden ? 'paused' : 'running',
               imageRendering: '-webkit-optimize-contrast',
               transform: 'translateZ(0)',
             }}

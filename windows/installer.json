@@ -2,7 +2,7 @@
   "appId": "app.spoty.desktop",
   "productName": "Spoty",
   "directories": {
-    "output": "installers/0.3.12"
+    "output": "installers/0.3.13"
   },
   "win": {
     "target": [

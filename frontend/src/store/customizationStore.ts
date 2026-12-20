@@ -1,3 +1,4 @@
+import { commonsBackgrounds } from './commonsBackgrounds';
 import { DEFAULT_CUSTOMIZATION } from './defaultCustomization';
 import { create } from 'zustand';
 import { api } from '../api/client';
@@ -305,6 +306,7 @@ export const VIDEO_PRESETS: VideoPreset[] = [
     previewUrl: '/videos/cyber_pixel_city_thumb.jpg',
     videoUrl: '/videos/cyber_pixel_city.mp4',
   },
+  ...commonsBackgrounds,
 ];
 
 interface CustomizationState {
@@ -412,6 +414,9 @@ export const useCustomizationStore = create<CustomizationState>((set, get) => {
         bgDim: get().bgDim,
         bgScale: get().bgScale,
         bgFit: get().bgFit,
+        bgPosition: get().bgPosition,
+        bgMobileEffect: get().bgMobileEffect,
+        bgBlur: get().bgBlur,
         savedBgUrls: get().savedBgUrls,
         playerStyle: get().playerStyle,
         sliderStyle: get().sliderStyle,

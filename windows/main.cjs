@@ -2,7 +2,7 @@ const { app, BaseWindow, WebContentsView, ipcMain, protocol, net, shell, safeSto
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url'), { spawn } = require('node:child_process');
 const { assetPath, externalUrl, request, account } = require('./security.cjs');
 const { contentBounds, resizeBounds, EDGES } = require('./windowFrame.cjs');
-const { createUpdater } = require('./updater.cjs');
+const { createUpdater, launchInstaller } = require('./updater.cjs');
 const root = path.join(__dirname, 'renderer'), server = require('./server-config.json').apiOrigin;
 let window, page, chrome, tray, quitting = false, drag = null;
 function showSpoty() {
@@ -18,24 +18,7 @@ else {
     app.on('second-instance', showSpoty);
     app.whenReady().then(() => {
         nativeTheme.themeSource = 'dark';
-        const launchSilentUpdate = installerFile => {
-            const exe = process.execPath;
-            const esc = s => String(s).replace(/'/g, "''");
-            const script = [
-                `Wait-Process -Id ${process.pid} -Timeout 15 -ErrorAction SilentlyContinue`,
-                `Start-Sleep -Milliseconds 300`,
-                `$p = Start-Process -FilePath '${esc(installerFile)}' -ArgumentList '/S' -PassThru -Wait`,
-                `if ($p.ExitCode -eq 0 -or (Test-Path '${esc(exe)}')) { Start-Process -FilePath '${esc(exe)}' }`,
-            ].join('; ');
-            const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', script], {
-                detached: true,
-                windowsHide: true,
-                stdio: 'ignore',
-            });
-            child.unref();
-            return '';
-        };
-        const updater = createUpdater({ directory: path.join(app.getPath('userData'), 'updates'), version: app.getVersion(), fetch: (...args) => net.fetch(...args), launch: launchSilentUpdate, quit: () => { quitting = true; app.quit(); } });
+        const updater = createUpdater({ directory: path.join(app.getPath('userData'), 'updates'), version: app.getVersion(), fetch: (...args) => net.fetch(...args), launch: file => launchInstaller(file, spawn), quit: () => { quitting = true; app.quit(); } });
         protocol.handle('spoty', req => {
             const url = new URL(req.url);
             if (url.host !== 'app' || !['GET', 'HEAD'].includes(req.method))

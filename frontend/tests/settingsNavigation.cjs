@@ -21,6 +21,7 @@ function render(tab) {
     './GeneralSettings': { GeneralSettings: component('account-language-updates') },
     './AppearancePresets': { AppearancePresets: component('appearance') },
     './PerformanceSettings': { PerformanceSettings: component('performance') },
+    './BackgroundWorkshop': { BackgroundWorkshop: () => React.createElement('section', null, 'Мастерская') },
     './EqualizerModal': { EqualizerModal: ({ isOpen }) => isOpen ? React.createElement('div', { role:'dialog' }) : null },
     './CanvasSettings': { CanvasSettings: component('canvas') },
     '../../api/client': {},

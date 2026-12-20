@@ -9,8 +9,8 @@ android {
         applicationId = "app.spoty.mobile"
         minSdk = 23
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.3.12"
+        versionCode = 27
+        versionName = "0.3.13"
         buildConfigField("String", "SERVER_ORIGIN", "\"$serverOrigin\"")
     }
     buildFeatures { buildConfig = true }

@@ -1,3 +1,4 @@
+import { BackgroundWorkshop } from './BackgroundWorkshop';
 import { SoundOptions } from './SoundOptions';
 import { CanvasSettings } from './CanvasSettings';
 import { GeneralSettings } from './GeneralSettings';
@@ -47,7 +48,6 @@ import { openTasteSetup } from '../onboarding/TasteSetup';
 import {
   useCustomizationStore,
   THEME_PRESETS,
-  VIDEO_PRESETS,
   ThemeId,
   CoverFilter,
   PlayerStyle,
@@ -133,8 +133,6 @@ export const SettingsModal: React.FC = () => {
 
   const bgType = useCustomizationStore((state) => state.bgType);
   const setBgType = useCustomizationStore((state) => state.setBgType);
-  const videoPresetId = useCustomizationStore((state) => state.videoPresetId);
-  const setVideoPresetId = useCustomizationStore((state) => state.setVideoPresetId);
   const customBgUrl = useCustomizationStore((state) => state.customBgUrl);
   const setCustomBgUrl = useCustomizationStore((state) => state.setCustomBgUrl);
   const bgDim = useCustomizationStore((state) => state.bgDim);
@@ -751,7 +749,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-400">
                     <Video size={14} style={{ color: 'var(--accent-color, #1DB954)' }} />
-                    <span>Фон приложения (Wallpaper Engine / HD)</span>
+                    <span>Фон приложения</span>
                   </div>
                 </div>
 
@@ -776,12 +774,12 @@ export const SettingsModal: React.FC = () => {
                     className="flex items-center gap-1.5 p-1 px-7 bg-white/5 rounded-xl border border-white/10 overflow-x-auto no-scrollbar scroll-smooth touch-pan-x overscroll-contain w-full"
                   >
                     {[
-                      { id: 'video', label: '🎬 HD Видео' },
-                      { id: 'wallpapers', label: '🖼️ 4K Обои' },
-                      { id: 'upload', label: '📁 Загрузить с ПК' },
-                      { id: 'canvas', label: '✨ Canvas' },
-                      { id: 'custom_url', label: '🔗 Ссылка' },
-                      { id: 'none', label: '🚫 Без фона' },
+                      { id: 'video', label: 'Мастерская' },
+                      { id: 'wallpapers', label: 'Wallhaven' },
+                      { id: 'upload', label: 'Загрузить файл' },
+                      { id: 'canvas', label: 'Canvas' },
+                      { id: 'custom_url', label: 'Ссылка' },
+                      { id: 'none', label: 'Без фона' },
                     ].map((cat) => (
                       <button
                         key={cat.id}
@@ -796,7 +794,7 @@ export const SettingsModal: React.FC = () => {
                           setBgCategory(cat.id as any);
                         }}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition active:scale-95 ${
-                          (cat.id === 'none' && bgType === 'none') || (cat.id !== 'none' && bgCategory === cat.id && bgType !== 'none')
+                          bgCategory === cat.id
                             ? 'bg-[var(--accent-color,#1DB954)] text-black shadow font-bold'
                             : 'text-zinc-300 hover:text-white hover:bg-white/5'
                         }`}
@@ -853,51 +851,7 @@ export const SettingsModal: React.FC = () => {
                   </div>
                 )}
 
-                {/* ── 1. HD VIDEO PRESETS ── */}
-                {bgCategory === 'video' && (
-                  <div className="space-y-2.5">
-                    <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center justify-between">
-                      <span>Full HD видео-петли (60 FPS):</span>
-                      <span className="text-[10px] text-zinc-500 font-normal">без сжатия и значков</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {VIDEO_PRESETS.map((vp) => {
-                        const isSelected = bgType === 'video_preset' && videoPresetId === vp.id;
-                        return (
-                          <button
-                            key={vp.id}
-                            onClick={() => {
-                              haptic.selection();
-                              setBgType('video_preset');
-                              setVideoPresetId(vp.id);
-                            }}
-                            className={`relative rounded-2xl overflow-hidden border text-left p-2.5 flex flex-col justify-end aspect-video transition active:scale-95 group ${
-                              isSelected
-                                ? 'border-[var(--accent-color,#1DB954)] ring-2 ring-[var(--accent-color,#1DB954)]/40 shadow-lg'
-                                : 'border-white/15 hover:border-white/30'
-                            }`}
-                          >
-                            <img
-                              src={vp.previewUrl}
-                              alt={vp.name}
-                              className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
-                            <div className="relative z-10">
-                              <span className="text-xs font-bold text-white block">{vp.name}</span>
-                              <span className="text-[10px] text-zinc-300 line-clamp-1">{vp.desc}</span>
-                            </div>
-                            {isSelected && (
-                              <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[var(--accent-color,#1DB954)] flex items-center justify-center text-black shadow">
-                                <Check size={12} strokeWidth={3} />
-                              </div>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                {bgCategory === 'video' && <BackgroundWorkshop />}
 
                 {/* ── 2. 4K WALLHAVEN WALLPAPERS CATALOG ── */}
                 {bgCategory === 'wallpapers' && (
@@ -1679,7 +1633,7 @@ export const SettingsModal: React.FC = () => {
                           Масштабирование и качество
                         </span>
                         <span className="text-[10px] text-zinc-400 font-mono">
-                          {bgFit === 'cover' ? 'На весь экран 1080p' : bgFit === 'contain' ? '1:1 Без обрезки' : 'Ambient'}
+                          {bgFit === 'cover' ? 'Заполнить экран' : bgFit === 'contain' ? 'Целиком без обрезки' : 'Ambient'}
                         </span>
                       </div>
                       <div className="grid grid-cols-3 gap-1.5">

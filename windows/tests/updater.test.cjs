@@ -154,3 +154,35 @@ test('installer path must still identify the checked file at launch time', async
   assert.equal(f.updater.status().phase, 'error');
   assert.deepEqual(f.launched, []);
 });
+
+for (const opened of [true, false]) test('NSIS handoff ' + (opened ? 'starts before quit' : 'fails without quitting'), async t => {
+  const { launchInstaller } = require('../updater.cjs');
+  const child = new (require('node:events').EventEmitter)();
+  let detached = false, started;
+  child.unref = () => { detached = true; };
+  const ready = new Promise(resolve => { started = resolve; });
+  const f = fixture(t, { launch: file => launchInstaller(file, (target, args, options) => {
+    assert.equal(target, f.file);
+    assert.deepEqual(args, ['/S', '--updated', '--force-run']);
+    assert.equal(options.cwd, f.directory);
+    assert.equal(options.detached, true);
+    started();
+    return child;
+  }) });
+  f.updater.start(version);
+  await settled(f.updater);
+  const installing = f.updater.install();
+  await ready;
+  assert.equal(f.quits, 0);
+  if (opened) {
+    child.emit('spawn');
+    await installing;
+    assert.equal(f.quits, 1);
+    assert.equal(detached, true);
+  } else {
+    child.emit('error', Error('access denied'));
+    await assert.rejects(installing, /Installer failed/);
+    assert.equal(f.quits, 0);
+    assert.equal(f.updater.status().phase, 'error');
+  }
+});

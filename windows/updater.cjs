@@ -112,4 +112,18 @@ function createUpdater({ directory, version, fetch, launch, quit }) {
   };
 }
 
-module.exports = { createUpdater };
+// NSIS owns the restart, so it launches the installed copy from its actual location.
+function launchInstaller(file, spawn) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, ['/S', '--updated', '--force-run'], {
+      cwd: path.dirname(file), detached: true, stdio: 'ignore', windowsHide: true,
+    });
+    child.once('error', reject);
+    child.once('spawn', () => {
+      child.unref();
+      resolve('');
+    });
+  });
+}
+
+module.exports = { createUpdater, launchInstaller };
