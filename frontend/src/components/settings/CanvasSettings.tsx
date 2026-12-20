@@ -3,7 +3,10 @@ import { useUserStore } from '../../store/userStore';
 import { usePlayerStore } from '../../store/playerStore';
 import { useCanvasStore, readCanvas, inspectCanvas, saveCanvas, deleteCanvas } from '../../store/trackCanvas';
 
+import { useVisualMode } from '../../platform/visualPerformance';
+
 export function CanvasSettings() {
+  const mode = useVisualMode();
   const owner = useUserStore(s => s.user?.telegram_id), track = usePlayerStore(s => s.currentTrack);
   const enabled = useCanvasStore(s => s.enabled), setEnabled = useCanvasStore(s => s.setEnabled), revision = useCanvasStore(s => s.revision);
   const [exists, setExists] = useState(false), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
@@ -26,7 +29,9 @@ export function CanvasSettings() {
   };
   return <section className="spoty-setting-section" data-testid="canvas-settings">
     <h3>Canvas — видео вместо обложки</h3>
-    <label className="spoty-setting-row"><span>Показывать Canvas<small>Короткие видеозаставки в плеере. В экономном режиме остаётся обложка.</small></span><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} aria-label="Показывать Canvas" /></label>
+    <label className="spoty-setting-row"><span>Показывать Canvas<small>{!enabled ? 'Видео выключено на этом устройстве.' : mode === 'economy'
+      ? 'Canvas включён, но видео на паузе. Выбери сбалансированный режим или высокое качество.'
+      : !owner || owner === 999999999 ? 'Войди в аккаунт, чтобы загружать видео.' : 'Видео загружается автоматически при воспроизведении.'}</small></span><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} aria-label="Показывать Canvas" /></label>
     <p>Оригинальный Canvas появится автоматически, когда доступен для этой записи. Если видео не найдено, останется обложка. Свой ролик имеет приоритет.</p>
     <p>Можно добавить свой MP4 или WebM на 3–8 секунд, до 8 МБ. Он сохраняется на этом устройстве; музыка продолжает играть отдельно.</p>
     {track && owner && owner !== 999999999 ? <>

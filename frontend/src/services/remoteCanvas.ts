@@ -53,18 +53,28 @@ export async function remoteCanvas(owner: number, trackId: string, signal: Abort
   }
 }
 
+export function canvasRetryDelay(trackId: string) {
+  const hit = cache.get(trackId);
+  return hit && !hit.blob ? Math.max(0, hit.until - Date.now()) : 2500;
+}
+
 async function download(owner: number, trackId: string, signal: AbortSignal) {
   let blob: Blob | undefined;
+  let missMs = 2500;
   try {
     const response = await apiClient.get<Blob>(`/canvas/${encodeURIComponent(trackId)}/video`, {
       responseType: 'blob', timeout: 28000, signal,
     });
+    if (response.status === 204) missMs = 61000;
     if (response.status === 200 && response.data.size > 0 && response.data.size <= MAX && response.data.type === 'video/mp4') blob = response.data;
-  } catch { /* Optional visuals must never interrupt audio or display playback errors. */ }
+  } catch (error) {
+    const status = (error as {response?: {status?: number}} | null)?.response?.status;
+    if (status === 429 || status === 404 || status === 403 || status === 400) missMs = 61000;
+  }
   if (signal.aborted || account !== owner) return;
   bytes -= cache.get(trackId)?.blob?.size || 0;
   cache.delete(trackId);
-  cache.set(trackId, { blob, until: Date.now() + (blob ? 300000 : 60000) });
+  cache.set(trackId, { blob, until: Date.now() + (blob ? 300000 : missMs) });
   bytes += blob?.size || 0;
   while (cache.size > 64 || bytes > BUDGET) {
     const key = cache.keys().next().value as string;

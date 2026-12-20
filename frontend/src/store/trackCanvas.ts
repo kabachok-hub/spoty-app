@@ -12,12 +12,17 @@ const db = () => database ||= new Promise((resolve, reject) => {
     resolve(request.result);
   };
 });
+const ENABLED_KEY = 'spoty_canvas_enabled_v1';
 let enabled = true;
-try { enabled = localStorage.getItem('spoty_canvas_enabled_v1') !== 'false'; } catch { /* Private storage. */ }
+try {
+  const saved = localStorage.getItem(ENABLED_KEY);
+  enabled = saved !== 'false';
+  if (saved === null) localStorage.setItem(ENABLED_KEY, 'true');
+} catch { /* Canvas remains on when storage is unavailable. */ }
 export const useCanvasStore = create<{ enabled: boolean; revision: number; setEnabled: (value: boolean) => void }>((set) => ({
   enabled, revision: 0, setEnabled(value) {
     set({ enabled: value });
-    try { localStorage.setItem('spoty_canvas_enabled_v1', String(value)); } catch { /* Device preference. */ }
+    try { localStorage.setItem(ENABLED_KEY, String(value)); } catch { /* Device preference. */ }
   },
 }));
 const changed = () => useCanvasStore.setState(s => ({ revision: s.revision + 1 }));

@@ -1,7 +1,7 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict'), ts = require('typescript');
 const calls = [];
 const apiClient = { get(path, {signal}) {
-  return new Promise(resolve => calls.push({path, signal, finish: () => resolve({
+  return new Promise((resolve,reject) => calls.push({path, signal, reject, resolve, finish: () => resolve({
     status:200, data:new Blob(['clip'],{type:'video/mp4'})
   })}));
 }};
@@ -30,5 +30,14 @@ const {remoteCanvas,clearRemoteCanvas} = context.exports;
   assert.equal(calls.length,3);
   calls[2].finish();
   assert.notEqual(await fresh,clip);
+  const retry = context.exports.canvasRetryDelay;
+  const failed = remoteCanvas(2,'14',player.signal);
+  calls.at(-1).reject(new Error('offline'));
+  await failed;
+  assert.ok(retry('14') > 0 && retry('14') <= 2500);
+  const missing = remoteCanvas(2,'15',player.signal);
+  calls.at(-1).resolve({status:204});
+  await missing;
+  assert.ok(retry('15') > 60000);
   console.log('Canvas handoff, cache and account isolation passed');
 })().catch(err=>{console.error(err);process.exitCode=1});

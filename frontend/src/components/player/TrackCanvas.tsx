@@ -5,7 +5,7 @@ import { useCanvasStore, readCanvas } from '../../store/trackCanvas';
 import { useDecorativeHidden, useVisualMode } from '../../platform/visualPerformance';
 import { useSettingsStore } from '../../store/settingsStore';
 import { usePlayerStore } from '../../store/playerStore';
-import { clearRemoteCanvas, remoteCanvas } from '../../services/remoteCanvas';
+import { canvasRetryDelay, clearRemoteCanvas, remoteCanvas } from '../../services/remoteCanvas';
 
 export function useTrackCanvas(trackId: string | undefined, active: boolean) {
   const owner = useUserStore(s => s.user?.telegram_id), enabled = useCanvasStore(s => s.enabled);
@@ -45,8 +45,7 @@ export function useTrackCanvas(trackId: string | undefined, active: boolean) {
         loading = false;
         if (blob) show(blob);
         else {
-          // Both client and server retain misses for one minute.
-          retryAfter = Date.now() + 61000;
+          retryAfter = Date.now() + canvasRetryDelay(trackId);
           maybeLoad();
         }
       });
