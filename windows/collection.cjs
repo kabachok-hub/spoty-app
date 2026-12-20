@@ -60,7 +60,7 @@ async function collection(parent, data) {
     const snapshot=await wc.executeJavaScriptInIsolatedWorld(101,[{code:reader}]);
     if(snapshot?.rows && !win.isDestroyed()){
       if(!active || active.win!==win) return {};
-      if(!active.hidden && (snapshot.rows.length || (base==='https://open.spotify.com' && snapshot.signed))){
+      if(!active.hidden && base==='https://open.spotify.com' && (snapshot.rows.length || snapshot.signed)){
         active.hidden=true;
         win.hide();
         if(!parent.isDestroyed())parent.focus();

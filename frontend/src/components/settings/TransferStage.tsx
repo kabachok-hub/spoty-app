@@ -18,8 +18,8 @@ export function ServiceMark({source}:{source:ImportSource}){
 
 type Stats={tracks:number;artists:number;albums:number;playlists:number};
 type Props={source:ImportSource;progress:string;count?:[number,number];result?:Stats & {existing:Stats;failures:unknown[]};
-  error:string;skipped:string[];retry?:()=>void;cancel?:()=>void;close:()=>void};
-export function TransferStage({source,progress,count,result,error,skipped,retry,cancel,close}:Props){
+  error:string;emptySections?:string[];skipped:string[];retry?:()=>void;cancel?:()=>void;close:()=>void};
+export function TransferStage({source,progress,count,result,error,emptySections=[],skipped,retry,cancel,close}:Props){
   const ref=useRef<HTMLDialogElement>(null);
   const done=!!result||!!error;
   const partial=!!result && (!!result.failures.length||!!skipped.length);
@@ -34,15 +34,16 @@ export function TransferStage({source,progress,count,result,error,skipped,retry,
   },[]);
   useEffect(()=>{if(done)ref.current?.querySelector<HTMLButtonElement>('.mt-finish')?.focus()},[done]);
   const sum=(s:Stats)=>s.artists+s.albums+s.playlists+s.tracks;
+  const empty=!!result && sum(result)===0 && sum(result.existing)===0;
   return <dialog ref={ref} className="mt-stage" data-source={source} data-finished={done}
     aria-labelledby="mt-head" onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();if(done)close()}}>
     <div className="mt-body">
       <div className="mt-caption">{service}<ChevronRight size={14}/> Spoty</div>
       <div className="mt-orbit" aria-hidden="true">
         <div className="mt-waves">{Array.from({length:31},(_,i)=><i key={i} style={{animationDelay:-i*.118+'s',height:(8+Math.abs(Math.sin(i*1.7))*25)+'px'}}/>)}</div>
-        <div className="mt-disc" key={done?'end':'start'}>{error?<AlertCircle color="#ff9a86"/>:done?<Check size={42} strokeWidth={3}/>:<ServiceMark source={source}/>}</div>
+        <div className="mt-disc" key={done?'end':'start'}>{error||empty?<AlertCircle color="#ff9a86"/>:done?<Check size={42} strokeWidth={3}/>:<ServiceMark source={source}/>}</div>
       </div>
-      <h2 id="mt-head">{error?'Перенос прерван':result?partial?'Перенесено частично':'Перенос завершён':waiting?source==='spotify'?'Войди в Spotify':'Войди в Яндекс ID':count?'Переносим музыку':'Читаем медиатеку'}</h2>
+      <h2 id="mt-head">{error?'Перенос прерван':empty?'Ничего не перенесено':result?partial?'Перенесено частично':'Перенос завершён':waiting?source==='spotify'?'Войди в Spotify':'Войди в Яндекс ID':count?'Переносим музыку':'Читаем медиатеку'}</h2>
       <div role="status" className="mt-description">{error || (result ?
         'Добавлено '+Math.max(0,sum(result)-sum(result.existing))+' · Уже в медиатеке '+sum(result.existing) :
         progress||'Подключаемся к сервису…')}</div>
@@ -51,7 +52,8 @@ export function TransferStage({source,progress,count,result,error,skipped,retry,
         {cancel?<button className="mt-stop" onClick={cancel}><X size={15}/>Отменить</button>:<small>Оставь Spoty открытым</small>}</>}
       {result && <div className="mt-stats">{(['tracks','artists','albums','playlists'] as const).map((k,i)=>
         <div key={k}><strong>{result[k]}</strong>{['Треки','Артисты','Альбомы','Плейлисты'][i]}</div>)}</div>}
-      {partial && <small>{!!result.failures.length && 'Без совпадения · '+result.failures.length+'. '}{!!skipped.length && 'Не все разделы удалось прочитать. '}Подробности в настройках.</small>}
+      {result && !!emptySections.length && <small>Пустые разделы — {emptySections.join(', ')}.</small>}
+      {partial && <small>{!!result.failures.length && 'Пропущено · '+result.failures.length+'. '}{!!skipped.length && 'Не удалось проверить — '+skipped.join(', ')+'. '}Подробности в настройках.</small>}
       {error && retry && <button className="mt-finish" onClick={retry}>Повторить перенос</button>}
       {done && <button className={retry?"mt-stop":"mt-finish"} onClick={close}>{partial?'К результатам':'Закрыть'}</button>}
     </div>

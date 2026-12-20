@@ -18,8 +18,14 @@
   const kind = path.startsWith('/collection/') ? path.split('/').pop() : 'tracks'
   const text = el => (el?.innerText || el?.getAttribute('title') || '').trim().split('\n')[0].trim().slice(0,250)
   const links = (el,part) => [...el.querySelectorAll('a[href*="/'+part+'/"]')].filter(a => a.origin === location.origin)
+  const yText = el => (el?.getAttribute('aria-label') || el?.getAttribute('title') || el?.innerText || el?.textContent || '').replace(/\s+/g,' ').trim().slice(0,250)
   const rows = []
-  const layout=()=>({navs:document.querySelectorAll('nav').length,aside:document.querySelectorAll('aside').length,lib:!!document.querySelector('#Desktop_LeftSidebar_Id'),hasShelf:!!shelfNode,images:root.querySelectorAll('img').length,links:root.querySelectorAll('a[href]').length,items:root.querySelectorAll('li,[role=listitem]').length,visible:document.visibilityState==='visible',appPrompt:/продолжить в приложении spotify|continue in the spotify app/i.test(document.body?.innerText||'')})
+  const layout=()=>({yandex:spotify?undefined:{
+    empty:!!root.querySelector('[class*="EmptyState_root"],[class*="EmptyBlock_root"],[data-test-id="EMPTY_STATE"]') &&
+      /пока (?:здесь )?пусто|здесь пока ничего нет|нет (?:любимых |сохранённых |сохраненных )?(?:альбомов|треков|плейлистов|исполнителей)|вы (?:ещё |еще )?не добавили|вы пока не подписаны|no (?:saved |liked )?(?:albums|tracks|playlists|artists) yet/i.test(root.innerText||''),
+    busy:!!root.querySelector('[aria-busy=true],[class*="Skeleton"]'),
+    failed:/не удалось загрузить|что-то пошло не так|попробуйте обновить/i.test(root.innerText||'')
+  },navs:document.querySelectorAll('nav').length,aside:document.querySelectorAll('aside').length,lib:!!document.querySelector('#Desktop_LeftSidebar_Id'),hasShelf:!!shelfNode,images:root.querySelectorAll('img').length,links:root.querySelectorAll('a[href]').length,items:root.querySelectorAll('li,[role=listitem]').length,visible:document.visibilityState==='visible',appPrompt:/продолжить в приложении spotify|continue in the spotify app/i.test(document.body?.innerText||'')})
   function findShelf(){
     // Desktop library is a separate virtual list, often without a named landmark.
     const desktop=document.getElementById('Desktop_LeftSidebar_Id')
@@ -94,14 +100,23 @@
   let first
   // Some Yandex rows have a play button and title instead of a track link.
   const cardsY = '[class*="HorizontalCardContainer_root"],[class*="HorizontalCard_root"],[class*="Track_root"],[data-test-id="TRACK"],[data-testid="track"],[role=listitem],li'
-  const excludedY = 'footer,nav,aside,[hidden],[aria-hidden=true],[class*="Recommendation"],[class*="PlayerBar"],[class*="SimilarTracks"]'
-  const yArtist = row => links(row,'artist').map(text).find(Boolean) || text(row.querySelector('[class*="_artists"],[class*="_artistName"],[class*="Meta_artist"]'))
+  const excludedY = 'footer,nav,aside,[hidden],[class*="Recommendation"],[class*="PlayerBar"],[class*="SimilarTracks"]'
+  // Accessibility wrappers may hide an entire rendered list from a screen reader.
+  const excludedCard = el => !!el.closest(excludedY) ||
+    (!!el.closest('[aria-hidden=true]') && (!el.getClientRects().length || getComputedStyle(el).visibility==='hidden'))
+  const yArtist = row => links(row,'artist').map(a=>{
+    const visible=(a.innerText||'').trim().split('\n')[0].trim()
+    const label=yText(a)
+    if(visible && visible!==label)return visible
+    return label.replace(/\s+(?:Есть ваш лайк|Вам нравится|Liked)$/i,'')
+      .replace(/^(?:Артист|Исполнитель|Artist)\s+/i,'').trim()
+  }).find(Boolean) || text(row.querySelector('[class*="_artists"],[class*="_artistName"],[class*="Meta_artist"]'))
   if(!spotify && kind==='tracks'){
     for(const row of root.querySelectorAll(cardsY)){
-      if(row.closest(excludedY) || links(row,'track').length)continue
-      const titles=row.querySelectorAll('[class*="Meta_title"],[class*="Track_title"],[data-test-id="TRACK_TITLE"]')
-      if(titles.length!==1)continue
+      if(excludedCard(row) || links(row,'track').length)continue
+      const titles=row.querySelectorAll('[class*="Meta_title"],[class*="Track_title"],[class*="HorizontalCard_title"],[data-test-id="TRACK_TITLE"]')
       const name=text(titles[0]),artist=yArtist(row)
+      if(!name || [...titles].some(el=>text(el)!==name))continue
       if(!artist || !name)continue
       const album=text(links(row,'album')[0])
       rows.push({href:'row:'+JSON.stringify([artist,name,album]).slice(0,296),name,artist,album})
@@ -115,18 +130,35 @@
     if (shelf && !anchors.length) anchors.push(...links(shelf,'playlist'))
   }
   if (kind === 'playlists' && !spotify) {
-    anchors.push(...links(root,'playlists'))
-    for (const a of links(document,'playlists')) {
-      if (!root.contains(a) && /^\/(?:users\/[\w.-]+\/playlists\/3|playlists\/lk\.[\w-]+)\/?$/.test(a.pathname)) anchors.push(a)
+    // The cover and title may be two empty anchors on the same collection card.
+    const candidates=links(document,'playlists').filter(a=>
+      /^\/(?:users\/[\w.-]+\/playlists\/3|playlists\/lk\.[\w-]+)\/?$/.test(a.pathname) &&
+      !a.closest('[hidden],[class*="Recommendation"],[class*="PlayerBar"],footer'))
+    const explicit=candidates.filter(a=>a.closest('nav,aside') ||
+      /мне нравится|любимые треки|liked songs/i.test(yText(a)+' '+yText(a.closest('li,article,[role=listitem],[class*="Card_root"]'))))
+    const shortcuts=explicit.length ? explicit : candidates.filter(a=>root.contains(a) && a.pathname.startsWith('/playlists/lk.'))
+    const paths=new Set(shortcuts.map(a=>a.pathname.replace(/\/$/,'')))
+    if(paths.size===1){
+      rows.push({href:[...paths][0],name:'Мне нравится',artist:'',album:''})
+      first=shortcuts.find(a=>root.contains(a)) || root
     }
+    anchors.push(...links(root,'playlists'))
   }
   for (const a of anchors) {
     const href = a.pathname.replace(/^\/intl-[a-z-]+\//, '/').replace(/\/$/, '')
+    if(!spotify && kind==='playlists' && rows[0]?.href===href)continue
     if (!/^(?:\/(?:album\/\d+\/)?(?:track|artist|album|playlist|playlists)\/[\w-]+|\/playlists\/lk\.[\w-]+|\/users\/[\w.-]+\/playlists\/\d+)$/.test(href)) continue
     let row = a.closest('[data-testid="tracklist-row"], [role=row], [data-testid="card-container"], [class*="Track_root"], [class*="Card_root"], li, article')
     if(!spotify){
-      if(a.closest(excludedY)) continue
+      if(excludedCard(a)) continue
       row=a.closest(cardsY+', [class*="Card_root"], [role=row], article') || row
+      if(kind==='tracks'){
+        // A title and its artist may be siblings of separate nested card containers.
+        for(let node=a.parentElement; node && node!==root; node=node.parentElement){
+          if(links(node,'track').some(link=>link.pathname!==a.pathname)) break
+          if(yArtist(node)){row=node;break}
+        }
+      }
     }
     if (!row) {
       row = a.parentElement
@@ -136,11 +168,15 @@
       }
     }
     if (!row || row.closest('footer,[data-testid="recommendations"],[class*="Recommendations_root"]')) continue
-    if (kind==='tracks' && (spotify || !row.matches(cardsY)) && !row.matches('[data-testid="tracklist-row"],[role=row],[class*="Track_root"],li') && !row.closest('[role=grid],[role=list],[class*="TrackList"],[class*="PlaylistPage"]')) continue
-    const name = text(a) || text(row.querySelector('[data-testid="card-title"],[class*="_title"],[dir=auto]'))
-    if (!name || row.closest('[hidden],[aria-hidden=true]')) continue
+    if (kind==='tracks' && (spotify || (!row.matches(cardsY) && !/^\/(?:album\/\d+\/)?track\/\d+$/.test(href))) && !row.matches('[data-testid="tracklist-row"],[role=row],[class*="Track_root"],li') && !row.closest('[role=grid],[role=list],[class*="TrackList"],[class*="PlaylistPage"]')) continue
+    const cardTitle=!spotify && row.querySelector('[class*="Meta_title"],[class*="Card_title"],[data-test-id="TRACK_TITLE"]')
+    const accessible=!spotify && yText(a)
+    const likedArtist=kind==='artists' && accessible && accessible.match(/^(?:Артист|Исполнитель|Artist)\s+(.+?)\s+(?:Есть ваш лайк|Вам нравится|Liked)$/i)
+    const name = (likedArtist && likedArtist[1]) || (!spotify && text(cardTitle)) || text(a) || accessible || text(row.querySelector('[data-testid="card-title"],[class*="_title"],[dir=auto]'))
+    if (!name || (spotify && row.closest('[hidden],[aria-hidden=true]'))) continue
     const artist = spotify ? links(row,'artist').map(text).find(Boolean) || '' : yArtist(row)
     if ((kind==='tracks' || kind==='albums') && !artist) continue
+    if (!spotify && kind==='tracks' && new Set(links(row,'track').map(x=>x.pathname)).size>1) continue
     const album = kind==='tracks' ? text(links(row,'album').find(x=>!x.pathname.includes('/track/'))) : ''
     const credits=spotify&&kind==='tracks'?links(row,'artist').map(a=>({name:text(a),id:a.pathname.split('/artist/')[1]?.split('/')[0]})):undefined
     rows.push({href,name,artist,album,credits})

@@ -49,3 +49,73 @@ for(const legacy of [false,true]) test('Yandex delayed tracks after '+(legacy?'e
   assert.equal(library.tracks[0].name,'Test');
   assert.ok(!skipped.includes('Любимые треки'));
 });
+
+test('Yandex removes accessibility labels before catalogue matching',async()=>{
+ let path;
+ const collect=flow(async(_,data)=>{
+   if(data.action==='close')return {};
+   if(data.route){path=data.route;return {id:'one'}}
+   const rows=path==='/collection/artists'?['Артист тёмный принц Есть ваш лайк','Артист недели'].map((name,i)=>({name,href:'/artist/'+i})):[];
+   return {snapshot:{path,signed:true,rows,end:true,height:500}};
+ });
+ const {library}=await collect('yandex',new AbortController().signal,()=>{});
+ assert.equal(library.artists[0].name,'тёмный принц');
+ assert.equal(library.artists[1].name,'Артист недели');
+});
+
+test('Yandex retries an empty signed section once within the same login',async()=>{
+ let path,starts=0,reloads=0;
+ const collect=flow(async(_,data)=>{
+   if(data.action==='close')return {};
+   if(data.action==='start')starts++;
+   if(data.route){path=data.route;if(path==='/collection/tracks')reloads++;return {id:'one'}}
+   const rows=path==='/collection/tracks' && reloads===2?[{name:'Title',artist:'Singer',href:'/track/1'}]:[];
+   return {snapshot:{path,signed:true,rows,end:true,height:500}};
+ });
+ const {library}=await collect('yandex',new AbortController().signal,()=>{});
+ assert.equal(starts,1);
+ assert.equal(reloads,2);
+ assert.equal(library.tracks.length,1);
+});
+
+test('one Yandex likes playlist from two card links opens once and is not copied as a playlist',async()=>{
+ const liked='/playlists/lk.abc-123',routes=[];
+ let path;
+ const collect=flow(async(_,data)=>{
+   if(data.action==='close')return {};
+   if(data.route){path=data.route;routes.push(path);return {id:'one'}}
+   const rows=path==='/collection/playlists'?Array(2).fill({href:liked,name:'Мне нравится'}):
+     path===liked?[{href:'/album/1/track/2',artist:'Singer',name:'Title'}]:[];
+   return {snapshot:{path,signed:true,rows,end:true,height:500}};
+ });
+ const {library}=await collect('yandex',new AbortController().signal,()=>{});
+ assert.equal(routes.filter(route=>route===liked).length,1);
+ assert.ok(!routes.includes('/collection/tracks'));
+ assert.equal(library.tracks.length,1);
+ assert.equal(library.playlists.length,0);
+});
+
+test('Yandex track credits without a like suffix reach the catalogue as plain names',async()=>{
+ let path;
+ const collect=flow(async(_,data)=>{
+   if(data.action==='close')return {};
+   if(data.route){path=data.route;return {id:'one'}}
+   const rows=path==='/collection/tracks'?[{name:'Title',artist:'Артист Singer',href:'/track/1'}]:[];
+   return {snapshot:{path,signed:true,rows,end:true,height:500}};
+ });
+ const {library}=await collect('yandex',new AbortController().signal,()=>{});
+ assert.equal(library.tracks[0].artist,'Singer');
+});
+
+test('confirmed empty albums are separate from unreadable playlists',async()=>{
+ let path;
+ const collect=flow(async(_,data)=>{
+   if(data.action==='close')return {};
+   if(data.route){path=data.route;return {id:'one'}}
+   const rows=path==='/collection/tracks'?[{name:'Title',artist:'Singer',href:'/track/1'}]:[];
+   return {snapshot:{path,signed:true,rows,end:true,height:500,layout:{yandex:{empty:path==='/collection/albums'}}}};
+ });
+ const {emptySections,skipped}=await collect('yandex',new AbortController().signal,()=>{});
+ assert.equal(emptySections.join(), 'Альбомы');
+ assert.ok(!skipped.includes('Альбомы') && skipped.includes('Плейлисты'));
+});

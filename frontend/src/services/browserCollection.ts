@@ -2,16 +2,25 @@ import { nativeCall } from '../platform/nativeBridge';
 import type { ImportSource, SpotifyLibrary } from './spotifyImport';
 
 type Item = { credits?:{name:string,id:string}[]; category?:string; href:string; name:string; artist:string; album:string };
-type Snapshot = { missed?:number; home?:boolean; scroll?:number; expected?:number; path:string; rows:Item[]; end:boolean; height:number; signed:boolean };
+type Snapshot = { layout?:{yandex?:{busy?:boolean;empty?:boolean;failed?:boolean}}; missed?:number; home?:boolean; scroll?:number; expected?:number; path:string; rows:Item[]; end:boolean; height:number; signed:boolean };
 type Reply = { id?:string; closed?:boolean; snapshot?:Snapshot };
 const pause = (ms:number) => new Promise(resolve => setTimeout(resolve,ms));
 const labels = {tracks:'Любимые треки',artists:'Исполнители',albums:'Альбомы',playlists:'Плейлисты'};
 const clean = (s:unknown) => typeof s === 'string' ? s.trim().slice(0,250) : '';
 
+export function yandexCardName(value:string, kind:string) {
+  const name=clean(value).replace(/\s+/g,' ');
+  const prefix=kind==='artists'?/^(артист|исполнитель|artist)\s+/i:
+    kind==='albums'?/^(альбом|album)\s+/i:kind==='playlists'?/^(плейлист|playlist)\s+/i:/^(трек|track)\s+/i;
+  const title=name.replace(/\s+(?:есть ваш лайк|вам нравится|you liked this|liked)$/i,'');
+  return title!==name ? title.replace(prefix,'').trim() : name;
+}
+
 export async function collectLibrary(source:ImportSource, signal:AbortSignal, progress:(s:string)=>void) {
   const started = Date.now();
   const library:SpotifyLibrary = {tracks:[],artists:[],albums:[],playlists:[]};
   const skipped:string[] = [];
+  const emptySections=new Set<string>();
   const creditIds=new Map<string,Set<string>>();
   let startedReading = false, total = 0, id:string|undefined;
   const check = () => {
@@ -61,7 +70,20 @@ export async function collectLibrary(source:ImportSource, signal:AbortSignal, pr
         if (page.rows.length || page.signed) startedReading=true;
         if(source==='yandex' && !all.size && !page.rows.length && startedReading){
           progress('Жду загрузки раздела «'+label+'»…');
-          if(++emptyReads>=18){skipped.push(label);break;}
+          const state=page.layout?.yandex;
+          if(page.signed && state?.empty && !state.failed && !state.busy && emptyReads>=3){
+            emptySections.add(label);
+            break;
+          }
+          if(++emptyReads>=(state?.failed?3:state?.busy?26:18)){
+            if(!restarts){
+              restarts++;
+              emptyReads=0;
+              progress('Повторно открываю «'+label+'»…');
+              await send('go',route);
+              lastChange=Date.now();
+            }else{skipped.push(label);break;}
+          }
           continue;
         }
         if(!startedReading && Date.now()-visibleSince>20000) throw Error('Страница открылась, но Spoty не увидел записи в разделе «'+label+'». Попробуй импорт файла.');
@@ -76,8 +98,10 @@ export async function collectLibrary(source:ImportSource, signal:AbortSignal, pr
               creditIds.set(key,ids);
             }
           }
+          const name=source==='yandex'?yandexCardName(item.name,route.split('/').pop() || ''):clean(item.name);
+          if(!name)continue;
           if (!all.has(item.href)) total++;
-          all.set(item.href,{category:item.category,href:item.href,name:clean(item.name),artist:clean(item.artist),album:clean(item.album)});
+          all.set(item.href,{category:item.category,href:item.href,name,artist:source==='yandex'?yandexCardName(item.artist,'artists').replace(/^(?:Артист|Исполнитель)\s+/i,''):clean(item.artist),album:clean(item.album)});
         }
         progress('Читаю «'+label+'» · '+all.size+(page.expected?' из '+page.expected:'')+' · всего найдено '+total);
         const marker=all.size+':'+page.height+':'+(page.scroll??0);
@@ -98,6 +122,7 @@ export async function collectLibrary(source:ImportSource, signal:AbortSignal, pr
       }
       if (startedReading && Date.now()-lastChange>(source==='spotify' && (route==='/collection'||route==='/collection/tracks')?14500:8500)) {if(label!=='Моя медиатека')skipped.push(label);break;}
     }
+    if(all.size)emptySections.delete(label);
     return [...all.values()];
   }
   const ref = ({href,name,artist,album}:Item) => ({
@@ -139,8 +164,12 @@ export async function collectLibrary(source:ImportSource, signal:AbortSignal, pr
       if(tracks.length) library.playlists.push({key:source==='spotify'?playlist.href.split('/')[2]:playlist.href,name:playlist.name,tracks,description:''});
     }
     check();
+    if(source==='yandex' && !Object.values(library).some(items=>items.length)){
+      if(emptySections.size && !skipped.length)throw Error('В Яндекс Музыке нет сохранённых записей для переноса.');
+      throw Error('Яндекс Музыка не показала доступных записей после повторной загрузки. Медиатека Spoty осталась без изменений.');
+    }
     if(!Object.values(library).some(items=>items.length)) throw Error('Сайт не показал записи медиатеки. Попробуй импорт файла.');
-    return {library,skipped:[...new Set(skipped)]};
+    return {library,skipped:[...new Set(skipped)],emptySections:[...emptySections].filter(label=>!skipped.includes(label))};
   } finally {
     signal.removeEventListener('abort',close);
     close();

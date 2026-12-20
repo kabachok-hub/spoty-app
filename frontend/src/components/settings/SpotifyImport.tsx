@@ -61,6 +61,7 @@ export function SpotifyImport() {
   const [pending, setPending] = useState<{ owner: number; source: ImportSource; rows: SpotifyImportFailure[] }>();
   const [enabled, setEnabled] = useState(false);
   const [authorization, setAuthorization] = useState<{ owner: number; id: string; authorize_url: string }>();
+  const [emptySections,setEmptySections]=useState<string[]>([]);
   const [unavailable, setUnavailable] = useState<string[]>([]);
   const retryLibrary = useRef<SpotifyLibrary>();
   const scan = useRef<AbortController>();
@@ -76,6 +77,7 @@ export function SpotifyImport() {
     setPreview(undefined);
     setResult(undefined);
     setUnavailable([]);
+    setEmptySections([]);
     setProgress('');
     setError('');
   };
@@ -167,6 +169,7 @@ export function SpotifyImport() {
       const data = await collectLibrary(source,controller.signal,setProgress);
       if (controller.signal.aborted || currentOwner() !== owner) return;
       setUnavailable(data.skipped);
+      setEmptySections(data.emptySections);
       scan.current = undefined;
       await transfer(data.library,false);
     } catch (error) {
@@ -268,7 +271,7 @@ export function SpotifyImport() {
       <a href={authorization.authorize_url} target="_blank" rel="noreferrer">Открыть вход в Spotify</a>
       <button type="button" onClick={()=>{setAuthorization(undefined);setProgress('')}}>Отмена</button>
     </div>}
-    {stage && <TransferStage source={source} count={count} result={result} error={error} skipped={unavailable}
+    {stage && <TransferStage source={source} count={count} result={result} error={error} skipped={unavailable} emptySections={emptySections}
       retry={error && retryLibrary.current ? () => { if (!sourceBusy && retryLibrary.current) void transfer(retryLibrary.current,false); } : undefined}
       progress={progress} cancel={scan.current ? cancelScan : undefined} close={()=>setStage(false)}/>}
     <details key={source} className="mt-files" open={!isNativeClient()&&!oauth}>
@@ -313,7 +316,7 @@ export function SpotifyImport() {
     </details>
     {!stage && progress && <p role="status" className="mt-3 break-words">{progress}</p>}
     {!stage && error && <p role="alert" className="mt-3 text-rose-300">{error}</p>}
-    {unavailable.length > 0 && <p className="mt-2 text-sm">Пустые или недоступные разделы и плейлисты: {unavailable.join(', ')}.</p>}
+    {unavailable.length > 0 && <p className="mt-2 text-sm">Не удалось проверить разделы и плейлисты — {unavailable.join(', ')}.</p>}
     {result && <p role="status" className="mt-3 text-sm">Сопоставлено в медиатеке: <Summary data={result} />.</p>}
     {pending?.owner === owner && pending.source === source && <Failures rows={pending.rows} source={source} title="Не удалось сопоставить" />}
     {source==="spotify" && <SoundCloudPlayer />}
