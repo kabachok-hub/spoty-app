@@ -1,0 +1,50 @@
+.spoty-karaoke .lyric-line, .lyric-sample strong {
+  font-size: calc(clamp(1.05rem, 1.55vw, 1.4rem) * var(--lyric-scale));
+  font-weight: var(--lyric-weight);
+  overflow-wrap: anywhere;
+  transition: color .18s ease, opacity .28s ease, transform .28s ease;
+  transform-origin: left center;
+}
+.spoty-karaoke .lyric-line[aria-current], .lyric-sample strong { color:var(--lyric-ink) }
+.spoty-karaoke[data-mode=cinema] .lyric-line, .lyric-sample[data-mode=cinema] small {opacity:.48; transform:scale(.91)}
+.spoty-karaoke[data-mode=cinema] .lyric-line[aria-current], .spoty-karaoke .lyric-line:focus-visible {opacity:1;transform:none}
+.spoty-karaoke .lyric-line:focus-visible {outline:2px solid var(--lyric-ink);outline-offset:2px}
+.spoty-word {
+  background-image:linear-gradient(to right,var(--lyric-ink) 50%, #828996 50%);
+  background-size:200% 100%;
+  background-repeat:no-repeat;
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  transition:none;
+  white-space:pre-wrap;
+}
+@media (forced-colors:active) { .spoty-word {background:none;color:CanvasText} }
+@media (prefers-reduced-motion:reduce) {
+  .spoty-karaoke .lyric-line,.spoty-karaoke .spoty-word {transition:none!important;transform:none!important}
+}
+[data-visual-mode=economy] .spoty-karaoke .lyric-line,
+[data-visual-mode=economy] .spoty-karaoke .spoty-word {transition:none!important;transform:none!important}
+.lyric-sample {display:grid;gap:7px;padding:1.2rem;margin-block:14px;background:linear-gradient(125deg,#22272c,#101214);border-radius:14px}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-visual-mode=economy]) .lyric-sample .spoty-word {animation:lyric-fill-sample 3s ease-in-out infinite}
+  @keyframes lyric-fill-sample {0%,15%{background-position:100% 0}65%,100%{background-position:0 0}}
+}
+.lyric-sample small,.lyric-slider small {color:#b4bac2}
+.lyric-modes {display:grid;grid-template-columns:repeat(3,1fr);padding:4px;gap:3px;background:#ffffff0b;border-radius:12px}
+.lyric-modes button {font-size:13px;border-radius:9px;min-height:44px}
+.spoty-ui .spoty-settings-studio .spoty-settings-content .lyric-modes button[aria-pressed=true] {background:white;color:#101212;font-weight:650}
+.lyric-slider {display:grid;gap:6px;padding:14px 0;font-size:14px}
+.lyric-slider input {width:100%;min-height:24px;accent-color:var(--accent-color,#1DB954)}
+.spoty-karaoke .lyric-line[aria-current] .spoty-word {text-shadow:none}
+.lyric-colors {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-block:14px;font-size:13px}
+.lyric-colors>div {display:flex;gap:4px;padding:4px;border-radius:14px;background:#090b0f66;max-width:100%}
+.lyric-colors button {display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:6px 12px;border:1px solid transparent;border-radius:10px;font-weight:600;color:#d4d7de}
+.lyric-colors i {width:13px;height:13px;flex-shrink:0;border-radius:50%}
+.spoty-ui .spoty-settings-studio .spoty-settings-content .lyric-colors button[aria-pressed=true] {border-color:#ffffff85;background:#ffffff1a;color:white}
+.lyric-colors button[aria-pressed=true] i {box-shadow:0 0 0 2px #15181a,0 0 0 3px #fff}
+@media(max-width:600px){
+  .lyric-colors>div {width:100%}
+  .lyric-colors button {flex:1;flex-direction:column;font-size:12px;padding:9px 2px}
+}
+.lyric-slider span {display:flex;justify-content:space-between}

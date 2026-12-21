@@ -1,3 +1,4 @@
+import { ProfileButton } from '../profile/ProfileButton';
 import { AppUpdateButton } from './AppUpdateButton';
 import React, { useState } from 'react';
 import { ChevronLeft, User as UserIcon, Bell, Settings, Shield, Home, Search, Library, BarChart3, TrendingUp, ExternalLink } from 'lucide-react';
@@ -29,7 +30,7 @@ export const Header: React.FC<HeaderProps> = ({
   const authStatus = useUserStore(state => state.authStatus);
   const initUser = useUserStore(state => state.initUser);
   const [syncOpen, setSyncOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+
   const { haptic } = useTelegram();
   const t = useSettingsStore((state) => state.t);
   const setNotificationsOpen = useSettingsStore((state) => state.setNotificationsOpen);
@@ -229,38 +230,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* User Badge */}
-          <div className="relative">
-          <button onClick={() => isRealUser ? setProfileOpen(!profileOpen) : setSyncOpen(true)}
-            aria-label="Профиль и настройки" aria-expanded={profileOpen}
-            className={`min-h-11 min-w-11 items-center justify-center gap-2 rounded-full bg-white/10 px-2 text-sm ${isRealUser ? 'flex' : 'hidden'}`}>
-            {user?.photo_url ? (
-              <img
-                src={user.photo_url}
-                alt={user.first_name || 'User'}
-                className="w-6 h-6 sm:w-5 sm:h-5 rounded-full object-cover"
-              />
-            ) : (
-              <div className={`w-6 h-6 sm:w-5 sm:h-5 rounded-full flex items-center justify-center font-bold text-[10px] ${
-                isRealUser ? 'bg-[#1DB954] text-black' : 'bg-zinc-700 text-zinc-300'
-              }`}>
-                {isRealUser && user?.first_name ? user.first_name[0].toUpperCase() : <UserIcon size={12} />}
-              </div>
-            )}
-            <span className="max-w-[100px] truncate hidden sm:inline">
-              {isRealUser ? user?.first_name || user?.username : 'Слушатель'}
-            </span>
-          </button>
-          {profileOpen && (
-            <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-[#202020] border border-white/10 p-2 shadow-xl z-50">
-              <div className="px-3 py-2 text-sm text-zinc-400 truncate">{user?.first_name || 'Профиль'}</div>
-              <button className="w-full text-left px-3 min-h-11 rounded-lg hover:bg-white/10 text-sm" onClick={() => {setNotificationsOpen(true); setProfileOpen(false);}}>Уведомления {unreadCount > 0 ? `(${unreadCount})` : ''}</button>
-              <button className="w-full text-left px-3 min-h-11 rounded-lg hover:bg-white/10 text-sm" onClick={() => {openStats(); setProfileOpen(false);}}>Моя статистика</button>
-              <button className="w-full text-left px-3 min-h-11 rounded-lg hover:bg-white/10 text-sm" onClick={() => {setSettingsOpen(true); setProfileOpen(false);}}>Настройки</button>
-              <button className="w-full text-left px-3 min-h-11 rounded-lg hover:bg-white/10 text-sm" onClick={() => setProfileOpen(false)}>Закрыть</button>
-            </div>
-          )}
-          </div>
+          <ProfileButton key={isRealUser ? user.telegram_id : 0} uid={isRealUser ? user.telegram_id : 0}/>
         </div>
       </div>
       {mobileMiniAppPlatform() && <div className="md:hidden pt-1 flex justify-end"><button onClick={handleOpenBrowser} className="flex items-center gap-2 min-h-11 px-3 rounded-full text-xs font-semibold bg-white/10 text-zinc-200" aria-label="Открыть в браузере"><ExternalLink size={16}/>Открыть в браузере</button></div>}
@@ -269,3 +239,4 @@ export const Header: React.FC<HeaderProps> = ({
     </>
   );
 };
+

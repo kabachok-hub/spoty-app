@@ -14,7 +14,7 @@ import {
   Check,
 } from 'lucide-react';
 import { DialogSurface } from '../ui/DialogSurface';
-import { api } from '../../api/client';
+import { api, apiClient } from '../../api/client';
 import { AdminStats, AdminUserItem } from '../../api/types';
 import { useUserStore } from '../../store/userStore';
 import { useTelegram } from '../../hooks/useTelegram';
@@ -185,6 +185,7 @@ function AdminPanel({ userId, onClose }: { userId: number; onClose: () => void }
               {stats.server && (
                 <section className="mb-3 rounded-xl bg-[#1c1c1c] border border-white/5 p-4 text-sm">
                   <h3 className="font-bold mb-2">Состояние сервера</h3>
+                  {stats.server.load && <ServerLoad data={stats.server.load}/>}
                   <p className={stats.server.used_percent >= 85 ? 'text-amber-300' : 'text-zinc-300'}>
                     Диск занят на {stats.server.used_percent}% · свободно {(stats.server.free_mb / 1024).toFixed(1)} ГБ
                   </p>
@@ -392,4 +393,28 @@ function AdminPanel({ userId, onClose }: { userId: number; onClose: () => void }
       </div>
     </DialogSurface>
   );
+}
+type MonitorData=NonNullable<NonNullable<AdminStats['server']>['load']>;
+function ServerLoad({data}:{data:MonitorData}){
+ const [alerts,setAlerts]=useState(data.alerts);
+ const [saving,setSaving]=useState(false);
+ const [failed,setFailed]=useState(false);
+ useEffect(()=>setAlerts(data.alerts),[data.alerts]);
+ const now=data.samples[data.samples.length-1];
+ const toggle=async()=>{
+   setSaving(true);setFailed(false);
+   try{const response=await apiClient.post('/admin/alerts/'+!alerts,{}, {timeout:8000});setAlerts(response.data.alerts)}
+   catch{setFailed(true)}finally{setSaving(false)}
+ };
+ return <div className="mb-3 text-xs">
+  {now&&<><p>Свободно с учётом кэша {now.available} из {now.total} МБ · Spoty {now.rss} МБ · Swap {now.swap} МБ</p>
+  <div className="flex items-end gap-px h-16 my-2" role="img" aria-label="Занято памяти, замеры каждые 15 секунд">
+   {data.samples.map(v=><div key={v.at} title={new Date(v.at*1000).toLocaleTimeString()+' · '+(v.total-v.available)+' МБ'} className={'flex-1 max-w-3 rounded-sm '+(v.available<110?'bg-amber-400':'bg-emerald-400')} style={{height:(100-100*v.available/v.total)+'%'}}/>)}
+  </div></>}
+  <p>{data.busy?'Фоновые задачи приостановлены':'Обычный режим'} · Отложено {data.deferred}</p>
+  <details className="py-2"><summary className="cursor-pointer">Время до ответа за 10 минут · до 1500 запросов</summary>
+  {data.routes.map(v=><p key={v.route} className="py-1 break-all">{v.route} · {v.count} × {Math.round(v.ms/v.count)} мс · ошибок 5xx {v.errors}</p>)}</details>
+  <button type="button" disabled={saving} onClick={toggle} aria-pressed={alerts} className="text-emerald-300 py-2">{alerts?'Отключить':'Включить'} оповещения в Telegram до перезапуска сервера</button>
+  {failed&&<p role="alert">Не удалось изменить настройку</p>}
+ </div>
 }

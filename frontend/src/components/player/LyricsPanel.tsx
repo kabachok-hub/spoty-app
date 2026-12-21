@@ -2,8 +2,24 @@ import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Loader2, FileText, Mic2, Compass } from 'lucide-react';
 import { api } from '../../api/client';
 import { usePlayerStore } from '../../store/playerStore';
-import { parseLrc, activeLyricIndex } from './lyricsTiming';
+import { useLyricsPrefs, lyricsStyle } from './LyricsSettings';
+import { parseLrc, activeLyricIndex, lyricSegments, wordFill } from './lyricsTiming';
+import { peekActiveAudio } from '../../hooks/useAudioPlayer';
+import { isHostHidden } from '../../platform/nativeBridge';
 import { useTelegram } from '../../hooks/useTelegram';
+
+// Seed the word positions before the frame clock takes over.
+function WordSweep({ words, shift, jump }: {
+  words: NonNullable<ReturnType<typeof lyricSegments>>;
+  shift: number;
+  jump: (seconds:number)=>void;
+}) {
+  const now=usePlayerStore.getState().currentTime-shift;
+  return <>{words.segments.map((w,i)=>
+    <span key={i} className="spoty-word" style={{backgroundPosition:(100-wordFill(now,w.time,w.end))+'% 0'}}
+      onClick={words.exact ? e=>{e.stopPropagation();jump(w.time+shift);} : undefined}>{w.text}</span>
+  )}</>;
+}
 
 interface LyricsPanelProps {
   trackId: string;
@@ -30,18 +46,25 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const currentTrackId=usePlayerStore(s=>s.currentTrack?.id);
-  const currentTime = usePlayerStore((state) => state.currentTime);
+  const prefs=useLyricsPrefs();
   const trackDuration = usePlayerStore((state) => state.duration) || duration;
   const seek = usePlayerStore((state) => state.seek);
   const { haptic } = useTelegram();
 
   const containerRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLParagraphElement | null)[]>([]);
-  const manualScrollUntil=useRef(0);
+  const [manual,setManual]=useState(false);
+  const resume=useRef<number>();
+  const pauseFollow=()=>{
+    setManual(true);
+    window.clearTimeout(resume.current);
+    resume.current=window.setTimeout(()=>setManual(false),3500);
+  };
+  useEffect(()=>()=>window.clearTimeout(resume.current),[]);
   const requestDuration=Math.round((currentTrackId===trackId ? trackDuration : duration) || duration) || undefined;
 
   // Retry after the exact audio has started: a cold download may not exist at first lyric request.
-  const recordingReady=currentTrackId===trackId && currentTime>0;
+  const recordingReady=usePlayerStore(s=>s.currentTrack?.id===trackId && s.currentTime>0);
 
   const loadedTrackRef = useRef<string | null>(null);
 
@@ -50,14 +73,14 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     const sameTrack = loadedTrackRef.current === trackId;
     if (!sameTrack) {
       setLoading(true);setSyncedRaw(null);setPlainRaw(null);setIsSynced(false);setError(false);
-      manualScrollUntil.current=0;
+      setManual(false);
       loadedTrackRef.current = trackId;
     }
     api.getLyrics(trackId,artist,title,requestDuration).then(data=>{
       if(cancelled)return;
-      if(data.has_lyrics){setSyncedRaw(data.synced_lyrics);setPlainRaw(data.lyrics);setIsSynced(Boolean(data.is_synced && data.synced_lyrics));}
+      if(data.has_lyrics){setError(false);setSyncedRaw(data.synced_lyrics);setPlainRaw(data.lyrics);setIsSynced(Boolean(data.is_synced && data.synced_lyrics));}
       setLoading(false);
-    }).catch(()=>{if(!cancelled && !sameTrack){setError(true);setLoading(false);}});
+    }).catch(()=>{if(!cancelled){if(!sameTrack)setError(true);setLoading(false);}});
     return()=>{cancelled=true;};
   },[trackId,artist,title,requestDuration,recordingReady]);
 
@@ -74,12 +97,73 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     return plainRaw.split('\n');
   }, [plainRaw]);
 
-  const timedLines=useMemo(()=>parsedLines.map(line=>({...line,time:line.time-lrcOffset})),[parsedLines,lrcOffset]);
-  const activeIndex=isSynced ? activeLyricIndex(timedLines,currentTime) : -1;
+  const shift = prefs.delay/1000 - lrcOffset;
+  const [activeIndex,setActiveIndex]=useState(-1);
+  const playing=usePlayerStore(s=>s.isPlaying);
+  const position=useRef(0);
+  const paint=useRef<null | ((time:number)=>void)>(null);
+  React.useLayoutEffect(()=>{
+    if(currentTrackId!==trackId || !parsedLines.length){setActiveIndex(-1);return;}
+    let frame=0, last=-1, anchor=0, started=false, index=-2;
+    const tick=()=>{
+      frame=0;
+      const s=usePlayerStore.getState();
+      if(s.currentTrack?.id!==trackId)return;
+      const clock=performance.now();
+      const audio=window.SpotyAndroid ? null : peekActiveAudio();
+      let t=s.currentTime;
+      if(playing && s.isPlaying && s.seekTarget==null){
+        if(audio && audio.readyState>=1 && !audio.seeking){
+          t=audio.currentTime;
+        }else if(!audio){
+          if(t!==last){
+            started=last>=0 && t>last && t-last<2;
+            anchor=clock;
+            last=t;
+          }
+          if(started)t+=Math.min(.65,(clock-anchor)/1000);
+        }
+      }
+      position.current=t-shift;
+      const next=activeLyricIndex(parsedLines,position.current);
+      if(next!==index){index=next;setActiveIndex(next);}
+      else paint.current?.(position.current);
+      if(playing && !document.hidden && !isHostHidden())frame=requestAnimationFrame(tick);
+    };
+    const sync=()=>{if(!frame)tick()};
+    tick();
+    const off=usePlayerStore.subscribe((s,prev)=>{if(s.currentTime!==prev.currentTime)sync()});
+    document.addEventListener('visibilitychange',sync);
+    window.addEventListener('focus',sync);
+    return ()=>{off();cancelAnimationFrame(frame);document.removeEventListener('visibilitychange',sync);window.removeEventListener('focus',sync)};
+  },[parsedLines,trackId,currentTrackId,playing,shift]);
+  const words=useMemo(()=>{
+    if(!parsedLines[activeIndex] || prefs.mode==='line') return;
+    return lyricSegments(parsedLines[activeIndex],parsedLines[activeIndex+1]?.time ?? (trackDuration-shift),true);
+  },[activeIndex,parsedLines,prefs.mode,trackDuration,shift]);
+
+  // Paint only the active line. Audio time drives every frame, including after seeks.
+  React.useLayoutEffect(()=>{
+    if(!words)return;
+    const spans=lineRefs.current[activeIndex]?.querySelectorAll<HTMLElement>('.spoty-word');
+    if(!spans?.length)return;
+    const previous:number[]=[];
+    paint.current=t=>{
+      words.segments.forEach((word,i)=>{
+        const percent=wordFill(t,word.time,word.end);
+        if(spans[i] && previous[i]!==percent){
+          spans[i].style.backgroundPositionX=(100-percent)+'%';
+          previous[i]=percent;
+        }
+      });
+    };
+    paint.current(position.current);
+    return ()=>{paint.current=null};
+  },[words,activeIndex,playing]);
 
   // Auto-scroll active line into upper third so each new line rises cleanly into view
   useEffect(() => {
-    if (Date.now() < manualScrollUntil.current) return;
+    if (manual) return;
     if (activeIndex < 0 || !isSynced) return;
     const lineEl = lineRefs.current[activeIndex];
     const container = containerRef.current;
@@ -98,12 +182,13 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
       top: nextTop,
       behavior: document.documentElement.dataset.visualMode === 'economy' || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
-  }, [activeIndex, minimal, isSynced, parsedLines.length]);
+  }, [manual, activeIndex, minimal, isSynced, parsedLines.length, prefs.size, prefs.bold]);
 
-  const handleLineClick = (index:number) => {
+  const jump = (seconds:number) => {
+    if(currentTrackId!==trackId) return;
     haptic.selection();
-    manualScrollUntil.current = 0;
-    seek(Math.max(0,timedLines[index].time));
+    setManual(false);
+    seek(Math.max(0,seconds));
   };
 
   if (loading) {
@@ -128,7 +213,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   }
 
   return (
-    <div className={`flex flex-col h-full w-full select-none ${className}`}>
+    <div className={`spoty-karaoke flex flex-col h-full w-full select-none ${className}`} style={lyricsStyle(prefs)} data-mode={prefs.mode}>
       {/* ── Lyrics Header ── */}
       {!minimal && <div className="flex flex-wrap items-center justify-between pb-2 mb-1 px-1 border-b border-white/5 flex-shrink-0 gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#1DB954]">
@@ -152,8 +237,8 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
       {isSynced && parsedLines.length > 0 ? (
         <div
           ref={containerRef}
-          onWheel={()=>{manualScrollUntil.current=Date.now()+3500;}}
-          onTouchMove={()=>{manualScrollUntil.current=Date.now()+3500;}}
+          onWheel={pauseFollow}
+          onTouchMove={pauseFollow}
           style={minimal ? undefined : {
             maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.6) 0%, black 10%, black 90%, rgba(0,0,0,0.6) 100%)',
             WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.6) 0%, black 10%, black 90%, rgba(0,0,0,0.6) 100%)',
@@ -182,17 +267,20 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                 <p
                   key={idx}
                   ref={(el) => (lineRefs.current[idx] = el)}
-                  onClick={() => handleLineClick(idx)}
+                  role="button"
+                  tabIndex={isActive || (activeIndex<0 && idx===0) ? 0 : -1}
+                  onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();jump(line.time+shift);}}}
+                  onClick={() => jump(line.time+shift)}
                   aria-current={isActive ? 'time' : undefined}
-                  className={minimal ? 'spoty-fullscreen-lyric-line' : 'spoty-panel-line'}
+                  className={minimal ? 'spoty-fullscreen-lyric-line lyric-line' : 'spoty-panel-line lyric-line'}
                   style={minimal ? undefined : {
-                    opacity: isActive ? 1 : opacity,
+                    opacity: isActive ? 1 : prefs.mode==='cinema' ? opacity*.6 : opacity,
                     transform: isActive ? 'translateX(2px)' : 'scale(1) translateX(0px)',
                     transition: 'opacity 220ms ease, transform 220ms ease, color 220ms ease, background 220ms ease',
                     textShadow: isActive ? '0 2px 12px rgba(0,0,0,.32)' : 'none',
-                    color: isActive ? '#ffffff' : isPast ? '#d4d4d8' : '#e4e4e7',
-                    fontSize: '1.1rem',
-                    fontWeight: isActive ? 700 : isPast ? 400 : 500,
+                    color: isActive ? 'var(--lyric-ink)' : isPast ? '#d4d4d8' : '#e4e4e7',
+                    fontSize: 'calc(1.1rem * var(--lyric-scale))',
+                    fontWeight: 'var(--lyric-weight)',
                     lineHeight: '1.5',
                     cursor: 'pointer',
                     textAlign: 'left',
@@ -204,7 +292,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                     background: isActive ? 'color-mix(in srgb,var(--accent-color,#1DB954) 10%,transparent)' : 'transparent',
                   }}
                 >
-                  {line.text}
+                  {isActive && words ? <WordSweep words={words} shift={shift} jump={jump}/> : line.text}
                 </p>
               );
             })}
@@ -213,7 +301,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
         </div>
       ) : (
         <div className={`flex-1 min-h-0 overflow-y-auto px-1 py-4 ${maxHeightClass}`}>
-          <div className="flex flex-col gap-3">{plainLines.map((line,i)=><p key={i} className="text-base text-zinc-200 leading-relaxed whitespace-pre-wrap">{line || '\u00A0'}</p>)}</div>
+          <div className="flex flex-col gap-3">{plainLines.map((line,i)=><p key={i} className="lyric-plain text-zinc-200 leading-relaxed whitespace-pre-wrap" style={{fontSize:"calc(1rem * var(--lyric-scale))",fontWeight:"var(--lyric-weight)"}}>{line || '\u00A0'}</p>)}</div>
         </div>
       )}
     </div>

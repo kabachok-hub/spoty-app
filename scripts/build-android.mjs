@@ -14,7 +14,7 @@ const output = resolve(root, destination);
 mkdirSync(output, { recursive: true });
 const run = (args) => {
   const result = spawnSync(process.execPath, args, { cwd: resolve(root, 'frontend'), stdio: 'inherit',
-    env: { ...process.env, VITE_APP_VERSION: JSON.parse(readFileSync(resolve(root, 'frontend/package.json'), 'utf8')).version, VITE_API_URL: origin, VITE_PUBLIC_SITE_URL: publicSite } });
+    env: { ...process.env, VITE_APP_VERSION: process.env.VITE_SPOTY_LAB==='1' ? '0.4.0' : JSON.parse(readFileSync(resolve(root, 'frontend/package.json'), 'utf8')).version, VITE_API_URL: origin, VITE_PUBLIC_SITE_URL: publicSite } });
   if (result.status !== 0) process.exit(result.status || 1);
 };
 run(['node_modules/typescript/bin/tsc']);

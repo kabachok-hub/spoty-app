@@ -88,6 +88,11 @@ export interface SyncCheckResponse {
 
 export interface AdminStats {
   server?: {
+    load?: {
+      samples: {at:number; total:number; available:number; rss:number; swap:number}[];
+      busy:boolean; deferred:number; alerts:boolean;
+      routes:{route:string;count:number;ms:number;errors:number}[];
+    };
     free_mb: number;
     used_percent: number;
     bot_age: number | null;

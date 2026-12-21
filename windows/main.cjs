@@ -70,7 +70,7 @@ else {
                     window.close();
                     break;
                 case 'resize':
-                    if (!EDGES.has(message.edge) || window.isMaximized())
+                    if (window.isAlwaysOnTop() || !EDGES.has(message.edge) || window.isMaximized())
                         return;
                     if (message.phase === 'start')
                         drag = { bounds: window.getBounds(), cursor: screen.getCursorScreenPoint(), edge: message.edge, at: Date.now() };
@@ -84,6 +84,32 @@ else {
             }
         });
         const contents = page.webContents;
+        let normal = null;
+        function miniMode(enabled) {
+            if (enabled === !!normal) return enabled;
+            if (enabled) {
+                if (window.isFullScreen()) throw Error('Exit full screen first');
+                normal = {bounds:window.getNormalBounds(), maximized:window.isMaximized()};
+                if (normal.maximized) window.unmaximize();
+                const area = screen.getDisplayMatching(window.getBounds()).workArea;
+                window.setMinimumSize(360, 134);
+                window.setMaximizable(false);
+                window.setBounds({x:area.x+Math.max(0,area.width-452), y:area.y+Math.max(0,area.height-165),
+                    width:Math.max(360,Math.min(area.width,432)),height:144});
+                window.setAlwaysOnTop(true);
+            } else {
+                const previous = normal;
+                normal = null;
+                window.setAlwaysOnTop(false);
+                window.setMaximizable(true);
+                window.setMinimumSize(360,640);
+                window.setBounds(previous.bounds);
+                if (previous.maximized) window.maximize();
+            }
+            layout();
+            return enabled;
+        }
+        contents.on('did-start-loading', () => { if (normal) miniMode(false); });
         const hidden = () => window.isMinimized() || !window.isVisible();
         const publishVisibility = () => contents.send('spoty:visibility', hidden());
         for (const name of ['hide', 'show', 'minimize', 'restore', 'focus']) window.on(name, publishVisibility);
@@ -120,6 +146,10 @@ else {
             } };
             let result = {};
             switch (message.command) {
+                case 'mini':
+                    if (typeof message.data?.enabled !== 'boolean') throw Error('Invalid mode');
+                    result = {enabled:miniMode(message.data.enabled)};
+                    break;
                 case 'collection':
                     if(process.platform==='win32' && message.data?.source==='spotify' && fs.existsSync(path.join(process.resourcesPath,'music-view','MusicView.exe')))
                         return require('./edge-import.cjs').collection(message.data,showSpoty).then(result=>({id:message.id,result}));

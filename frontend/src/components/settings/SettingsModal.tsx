@@ -1,3 +1,5 @@
+import { SectionReset } from './SectionReset';
+import { LyricsSettings } from '../player/LyricsSettings';
 import { BackgroundWorkshop } from './BackgroundWorkshop';
 import { SoundOptions } from './SoundOptions';
 import { CanvasSettings } from './CanvasSettings';
@@ -6,11 +8,11 @@ import React, { useState, useEffect, useRef, useId } from 'react';
 import '../../platform/spoty-settings-design.css';
 import {
   X,
-  Globe,
+  AudioLines, Library, Gauge, Radio, UserRound, MonitorSmartphone,
   Check,
   Shield,
   Sliders,
-  BarChart3,
+
   Sparkles,
   Palette,
   Layers,
@@ -56,14 +58,12 @@ import {
   BgType,
 } from '../../store/customizationStore';
 import { useUserStore } from '../../store/userStore';
-import { useNavigationStore } from '../../store/navigationStore';
-import { Language } from '../../i18n/translations';
 import { useTelegram } from '../../hooks/useTelegram';
 import { EqualizerModal } from './EqualizerModal';
 import { PerformanceSettings } from './PerformanceSettings';
 import { extractYouTubeId } from '../layout/LiveBackground';
 
-type SettingsTab = 'general' | 'appearance' | 'background' | 'player' | 'tabs' | 'audio';
+type SettingsTab = 'general' | 'appearance' | 'background' | 'player' | 'tabs' | 'audio' | 'lyrics' | 'library' | 'performance' | 'mixes' | 'profile' | 'devices';
 
 const CustomSlider: React.FC<{
   label: string;
@@ -109,8 +109,6 @@ export const SettingsModal: React.FC = () => {
   const setOpen = useSettingsStore((state) => state.setSettingsOpen);
   const setAdminOpen = useSettingsStore((state) => state.setAdminOpen);
   const user = useUserStore((state) => state.user);
-  const language = useSettingsStore((state) => state.language);
-  const setLanguage = useSettingsStore((state) => state.setLanguage);
   const t = useSettingsStore((state) => state.t);
   const { haptic, setupBackButton } = useTelegram();
 
@@ -197,23 +195,42 @@ export const SettingsModal: React.FC = () => {
 
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [query, setQuery] = useState('');
+  const search = query.trim().toLowerCase().replace(/ё/g, 'е');
   const settingsPanelRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const selectTab = (tab: SettingsTab) => {
     haptic.selection();
+    if (search) settingsPanelRef.current?.querySelector<HTMLInputElement>('.settings-find input')?.blur();
+    setQuery('');
+    if (tab === 'profile' || tab === 'devices') {
+      setOpen(false);
+      window.dispatchEvent(new Event('spoty:' + tab));
+      return;
+    }
     setActiveTab(tab);
     if (contentRef.current) contentRef.current.scrollTop = 0;
   };
   useEffect(() => {
     const showUpdates = () => {
+      setQuery('');
       setActiveTab('general');
       if (contentRef.current) contentRef.current.scrollTop = 0;
     };
     window.addEventListener('spoty-open-updates', showUpdates);
-    return () => window.removeEventListener('spoty-open-updates', showUpdates);
+    const showLyrics = () => {
+      setQuery('');
+      setActiveTab('lyrics');
+      setOpen(true);
+      if (contentRef.current) contentRef.current.scrollTop = 0;
+    };
+    window.addEventListener('spoty:lyrics-settings', showLyrics);
+    return () => {
+      window.removeEventListener('spoty-open-updates', showUpdates);
+      window.removeEventListener('spoty:lyrics-settings', showLyrics);
+    };
   }, []);
   const [isEqModalOpen, setIsEqModalOpen] = useState(false);
-  const openStats = useNavigationStore((state) => state.openStats);
   const crossfadeSeconds = useSettingsStore((state) => state.crossfadeSeconds);
   const setCrossfadeSeconds = useSettingsStore((state) => state.setCrossfadeSeconds);
   const equalizerPreset = useSettingsStore((state) => state.equalizerPreset);
@@ -447,6 +464,7 @@ export const SettingsModal: React.FC = () => {
 
   useEffect(() => {
     if (!isOpen) return;
+    setQuery('');
     const previous = document.activeElement as HTMLElement | null;
     settingsPanelRef.current?.querySelector<HTMLButtonElement>('.spoty-settings-header button')?.focus();
     return () => { if (previous?.isConnected) previous.focus(); };
@@ -467,7 +485,7 @@ export const SettingsModal: React.FC = () => {
       if (event.key !== 'Tab' || isEqModalOpen) return;
       const panel = settingsPanelRef.current;
       const list = Array.from(panel?.querySelectorAll<HTMLElement>(
-        'button:not(:disabled),select:not(:disabled),input:not(:disabled),a[href]'
+        'button:not(:disabled),select:not(:disabled),input:not(:disabled),textarea:not(:disabled),summary,a[href]'
       ) || []).filter(control => control.tabIndex >= 0 && control.getClientRects().length > 0);
       const first = list[0], last = list[list.length - 1];
       if (!panel?.contains(document.activeElement) ||
@@ -482,11 +500,6 @@ export const SettingsModal: React.FC = () => {
 
   if (!isOpen) return null;
 
-  const handleLangSelect = (lang: Language) => {
-    haptic.selection();
-    setLanguage(lang);
-  };
-
   const handleOpenBrowser = () => {
     haptic.impact('medium');
     const url = window.location.origin;
@@ -499,13 +512,21 @@ export const SettingsModal: React.FC = () => {
   };
 
   const tabsConfig = [
-    { id: 'general' as SettingsTab, label: 'Основные', icon: Sliders, description: 'Аккаунт, язык и обновления' },
-    { id: 'appearance' as SettingsTab, label: 'Внешний вид', description: 'Темы, акцент и нагрузка на устройство', icon: Palette },
-    { id: 'background' as SettingsTab, label: 'Фон', heading: 'Фон и прозрачность', description: 'Обои, видео и прозрачность панелей', icon: Layers },
-    { id: 'player' as SettingsTab, label: 'Плеер', description: 'Обложки и элементы управления', icon: Disc },
+    { id: 'profile' as SettingsTab, label: 'Профиль', icon: UserRound, description: 'Имя, аватар, обложка и приватность', tags: 'никнейм фото описание статус конфиденциальность' },
+    { id: 'general' as SettingsTab, label: 'Основные', icon: Sliders, description: 'Язык, обновления и активность', tags: 'история статистика версия скачать telegram' },
+    { id: 'appearance' as SettingsTab, label: 'Внешний вид', description: 'Готовые стили и цвет акцента', tags: 'темы оформление импорт экспорт поделиться amoled динамический', icon: Palette },
+    { id: 'background' as SettingsTab, label: 'Фон', heading: 'Фон и прозрачность', description: 'Обои, видео и прозрачность панелей', tags: 'wallhaven cybershoke стекло размытие загрузить файл ссылка обои живые статичные', icon: Layers },
+    { id: 'player' as SettingsTab, label: 'Плеер', description: 'Обложки и элементы управления', tags: 'canvas мини-плеер ползунок перемотка аватар очередь заголовок винил', icon: Disc },
+    { id: 'lyrics' as SettingsTab, label: 'Тексты песен', icon: AudioLines, description: 'Караоке, подсветка и синхронизация', tags: 'слова тайминги смещение задержка шрифт размер' },
     { id: 'tabs' as SettingsTab, label: 'Навигация', description: 'Расположение и стиль вкладок', icon: Layout },
-    { id: 'audio' as SettingsTab, label: 'Звук', description: 'Эквалайзер, громкость и переходы между треками', icon: SlidersHorizontal },
+    { id: 'audio' as SettingsTab, label: 'Звук', description: 'Эквалайзер, громкость и переходы между треками', tags: 'кроссфейд выравнивание нормализация', icon: SlidersHorizontal },
+    { id: 'mixes' as SettingsTab, label: 'Рекомендации', icon: Radio, description: 'Характер миксов и музыкальные предпочтения', tags: 'новые песни разнообразие исполнители артисты' },
+    { id: 'library' as SettingsTab, label: 'Медиатека', icon: Library, description: 'Перенос музыки, поиск и лента', tags: 'импорт spotify яндекс soundcloud' },
+    { id: 'devices' as SettingsTab, label: 'Устройства', icon: MonitorSmartphone, description: 'Устройства и синхронизация', tags: 'телефон компьютер вход' },
+    { id: 'performance' as SettingsTab, label: 'Быстродействие', icon: Gauge, description: 'Качество эффектов и экономия энергии', tags: 'производительность нагрузка экономный анимации' },
   ];
+  const results = tabsConfig.filter(t => search.split(/\s+/).every(word =>
+    [t.label,t.description,t.tags].join(' ').toLowerCase().replace(/ё/g, 'е').includes(word)));
   const section = tabsConfig.find(item => item.id === activeTab) ?? tabsConfig[0];
 
   return (
@@ -525,6 +546,14 @@ export const SettingsModal: React.FC = () => {
 
         <div className="spoty-settings-header flex items-center justify-between flex-shrink-0">
           <h2 id="spoty-settings-title">Настройки</h2>
+          <label className="settings-find">
+            <Search size={16} aria-hidden="true"/>
+            <input type="search" value={query} placeholder="Поиск настроек" aria-label="Поиск настроек"
+              onChange={event => setQuery(event.target.value)} onKeyDown={e => {
+                if(e.key==='Escape' && query){e.preventDefault();setQuery('')}
+                if(e.key==='Enter' && search && results.length) selectTab(results[0].id);
+              }} />
+          </label>
           <button type="button"
             onClick={() => {
               haptic.impact('light');
@@ -549,21 +578,56 @@ export const SettingsModal: React.FC = () => {
               aria-pressed={activeTab === id} aria-controls="spoty-settings-section"
               onClick={() => selectTab(id)}>
               <Icon size={17} aria-hidden="true" />
-              <span>{label}</span>
+              <span>{label}</span>{(id === 'profile' || id === 'devices') && <span className="ml-auto opacity-50" aria-hidden="true">→</span>}
             </button>
           ))}
         </nav>
 
-        <div id="spoty-settings-section" ref={contentRef} role="region" aria-labelledby="spoty-settings-section-title"
+        {search && <div className="settings-results" role="region" aria-label="Результаты поиска">
+          <p role="status">{results.length ? 'Найдено разделов · ' + results.length : 'Ничего не найдено. Попробуйте другое слово.'}</p>
+          {results.map(({id,label,description,icon:Icon}) => <button key={id} onClick={() => selectTab(id)}>
+            <Icon size={20}/><span>{label}<small>{description}</small></span><span>→</span>
+          </button>)}
+          <button onClick={()=>setQuery('')}>Очистить поиск</button>
+        </div>}
+        <div hidden={!!search} id="spoty-settings-section" ref={contentRef} role="region" aria-labelledby="spoty-settings-section-title"
           className="spoty-settings-content flex-1 overflow-y-auto overscroll-contain space-y-5 touch-pan-y">
-          <div className="spoty-settings-section-heading">
+          <div key={activeTab} className="spoty-settings-section-heading">
             <h3 id="spoty-settings-section-title">{section.heading || section.label}</h3>
             <p>{section.description}</p>
           </div>
-          {activeTab === 'general' && <GeneralSettings />}
+          {(activeTab === 'general' || activeTab === 'mixes' || activeTab === 'library') && <GeneralSettings section={activeTab} />}
+          {activeTab === 'lyrics' && <LyricsSettings />}
+          {activeTab === 'performance' && <PerformanceSettings />}
+          {activeTab === 'player' && (window as any).SpotyDesktop && <button className="spoty-setting-action" onClick={() => {
+            setOpen(false);
+            window.dispatchEvent(new Event('spoty:mini'));
+          }}>Открыть мини-плеер ↗</button>}
+          {activeTab === 'general' && <>
+              {/* Open in Safari / External Browser */}
+              {mobileMiniAppPlatform() && <div>
+                <button
+                  onClick={handleOpenBrowser}
+                  className="spoty-settings-audio-action w-full flex items-center justify-between"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="w-8 h-8 shrink-0 rounded-lg bg-white/5 flex items-center justify-center text-zinc-400" aria-hidden="true">
+                      <ExternalLink size={16} />
+                    </div>
+                    <div className="text-left">
+                      <div className="text-xs font-bold text-white">Открыть в браузере</div>
+                      <div className="text-[11px] text-zinc-400">
+                        Сравнить воспроизведение вне Telegram
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-xs font-semibold">Перейти</span>
+                </button>
+              </div>}
+          </>}
           {activeTab === 'general' && mobileMiniAppPlatform() && <button onClick={openBackgroundPlaybackHelp} className="min-h-11 text-left text-sm underline underline-offset-4">Музыка с выключенным экраном: как настроить</button>}
 
-          {activeTab === 'appearance' && <><PerformanceSettings /><AppearancePresets /></>}
+          {activeTab === 'appearance' && <AppearancePresets key={user?.telegram_id} />}
 
           {/* ══════════════════════════════════════════════════════════════════
               TAB 1: ВИД И ТЕМЫ (Appearance & Themes)
@@ -596,6 +660,7 @@ export const SettingsModal: React.FC = () => {
                         key={tid}
                         onClick={() => {
                           haptic.selection();
+                          if (tid === 'adaptive') setAccentOverride('');
                           setTheme(tid);
                         }}
                         className={`flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border transition-all active:scale-95 ${
@@ -787,7 +852,8 @@ export const SettingsModal: React.FC = () => {
                   <p className="text-xs text-zinc-400">Ключ сохраняется на этом устройстве.</p>
                 </div>}
                 {/* ── 3. UPLOAD FROM PC / STEAM WALLPAPER ENGINE ── */}
-                {bgCategory === 'upload' && (
+                {bgCategory === 'upload' && import.meta.env.VITE_SPOTY_LAB==='1' && <p className="text-sm text-zinc-300">В Spoty Lab загрузка файлов на сервер отключена, чтобы сохранить фон основного приложения. Выбери фон в галерее или используй ссылку.</p>}
+                {bgCategory === 'upload' && import.meta.env.VITE_SPOTY_LAB!=='1' && (
                   <div className="space-y-3">
                     <input
                       ref={fileInputRef}
@@ -1959,76 +2025,10 @@ export const SettingsModal: React.FC = () => {
 
               <SoundOptions />
 
-              {/* Language Selection */}
-              <div>
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2.5">
-                  <Globe size={14} style={{ color: 'var(--accent-color, #1DB954)' }} />
-                  <span>Язык (Language)</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => handleLangSelect('ru')}
-                    className={`flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition ${
-                      language === 'ru'
-                        ? 'border-[var(--accent-color,#1DB954)] bg-[var(--accent-color,#1DB954)]/15 text-white'
-                        : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span>🇷🇺 Русский</span>
-                    {language === 'ru' && <Check size={16} className="text-[var(--accent-color,#1DB954)]" />}
-                  </button>
-                  <button
-                    onClick={() => handleLangSelect('en')}
-                    className={`flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition ${
-                      language === 'en'
-                        ? 'border-[var(--accent-color,#1DB954)] bg-[var(--accent-color,#1DB954)]/15 text-white'
-                        : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span>🇬🇧 English</span>
-                    {language === 'en' && <Check size={16} className="text-[var(--accent-color,#1DB954)]" />}
-                  </button>
-                </div>
-              </div>
 
-              {/* Stats button */}
-              <button
-                onClick={() => {
-                  haptic.impact('light');
-                  setOpen(false);
-                  openStats();
-                }}
-                className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition active:scale-95"
-              >
-                <div className="flex items-center gap-3">
-                  <BarChart3 size={18} className="text-amber-400" />
-                  <span className="text-xs font-bold text-white">Моя статистика прослушиваний</span>
-                </div>
-                <span className="text-xs text-zinc-400">Открыть →</span>
-              </button>
-
-              {/* Open in Safari / External Browser */}
-              {mobileMiniAppPlatform() && <div>
-                <button
-                  onClick={handleOpenBrowser}
-                  className="spoty-settings-audio-action w-full flex items-center justify-between"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="w-8 h-8 shrink-0 rounded-lg bg-white/5 flex items-center justify-center text-zinc-400" aria-hidden="true">
-                      <ExternalLink size={16} />
-                    </div>
-                    <div className="text-left">
-                      <div className="text-xs font-bold text-white">Открыть в браузере</div>
-                      <div className="text-[11px] text-zinc-400">
-                        Сравнить воспроизведение вне Telegram
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-xs font-semibold">Перейти</span>
-                </button>
-              </div>}
             </div>
           )}
+          <SectionReset key={`reset-${user?.telegram_id}-${activeTab}`} section={activeTab}/>
         </div>
         </div>
       </div>

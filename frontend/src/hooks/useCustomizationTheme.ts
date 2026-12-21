@@ -1,3 +1,6 @@
+import { lyricInk } from '../components/player/lyricInk';
+import { useSettingsStore } from '../store/settingsStore';
+import { useLyricsPrefs } from '../components/player/LyricsSettings';
 import { useUserStore } from '../store/userStore';
 import { useEffect } from 'react';
 import { useCustomizationStore, THEME_PRESETS } from '../store/customizationStore';
@@ -30,15 +33,21 @@ export function useCustomizationTheme() {
 
   const currentTrack = usePlayerStore((state) => state.currentTrack);
 
+  const settingsVisible=useSettingsStore(s=>s.isSettingsOpen);
+  const useCover = useLyricsPrefs(s => s.tint === 'cover') || settingsVisible;
   // Extract adaptive color from current playing track's cover using canvas
   useEffect(() => {
-    if (theme !== 'adaptive' || !currentTrack?.cover_url) return;
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = currentTrack.cover_url;
-
-    img.onload = () => {
+    const root = document.documentElement;
+    root.style.removeProperty('--spoty-cover-color');
+    if (theme !== 'adaptive' && !useCover) return;
+    if (theme === 'adaptive') setAdaptiveColors('#1db954', 'rgba(29,185,84,.35)');
+    if (!currentTrack?.cover_url) return;
+    let url: URL;
+    try { url = new URL(currentTrack.cover_url, document.baseURI); } catch { return; }
+    const existing = Array.from(document.images).find(item =>
+      item.src === url.href && (item.crossOrigin === 'anonymous' || url.origin === location.origin));
+    const img = existing || new Image();
+    const extract = () => {
       try {
         const canvas = document.createElement('canvas');
         canvas.width = 30;
@@ -48,6 +57,7 @@ export function useCustomizationTheme() {
         ctx.drawImage(img, 0, 0, 30, 30);
         const data = ctx.getImageData(0, 0, 30, 30).data;
 
+        root.style.setProperty('--spoty-cover-color', lyricInk(data));
         let r = 0, g = 0, b = 0, count = 0;
         // Sample pixels with vibrant saturation
         for (let i = 0; i < data.length; i += 16) {
@@ -70,13 +80,26 @@ export function useCustomizationTheme() {
           const avgB = Math.round(b / count);
           const hex = `#${((1 << 24) + (avgR << 16) + (avgG << 8) + avgB).toString(16).slice(1)}`;
           const glow = `rgba(${avgR}, ${avgG}, ${avgB}, 0.4)`;
-          setAdaptiveColors(hex, glow);
+          if (theme === 'adaptive') setAdaptiveColors(hex, glow);
         }
       } catch (e) {
         // Fallback if CORS restricts canvas reading
       }
     };
-  }, [theme, currentTrack?.cover_url, setAdaptiveColors]);
+    if (existing?.complete) extract();
+    else {
+      img.addEventListener('load', extract, { once: true });
+      if (!existing) {
+        img.crossOrigin = 'anonymous';
+        img.fetchPriority = 'low';
+        img.src = url.href;
+      }
+    }
+    return () => {
+      img.removeEventListener('load', extract);
+      root.style.removeProperty('--spoty-cover-color');
+    };
+  }, [theme, useCover, currentTrack?.cover_url, setAdaptiveColors]);
 
   // Apply CSS variables to root
   useEffect(() => {
@@ -123,7 +146,7 @@ export function useCustomizationTheme() {
 
   // ── Real-Time Cloud Sync across Browser and Mobile ──
   useEffect(() => {
-    if (!owner) return;
+    if (!owner || import.meta.env.VITE_SPOTY_LAB==='1') return;
     let isMounted = true;
     let pollInterval: any = null;
 

@@ -233,3 +233,81 @@
     color: var(--settings-text);
   }
 }
+/* Settings navigation and style previews */
+.spoty-ui .spoty-settings-studio {
+  --settings-base:#141619;
+  --settings-nav:#101214;
+  --settings-surface:#1d2024;
+  --settings-hover:#272c31;
+  --settings-edge:#ffffff14;
+  --settings-accent:color-mix(in srgb,var(--accent-color,#1db954) 70%,white);
+}
+.spoty-ui .spoty-settings-studio .spoty-settings-header {gap:12px}
+.spoty-ui .spoty-settings-studio .spoty-settings-header>button {flex:none}
+.settings-find {
+  flex:1; min-width:0; max-width:370px; display:flex; align-items:center;
+  gap:9px; padding:0 12px; height:40px; margin-left:auto; background:#ffffff0b;
+  color:var(--settings-muted); border:1px solid var(--settings-edge); border-radius:14px;
+}
+.settings-find svg {flex:none}
+.spoty-ui .spoty-settings-studio .settings-find input[type=search] {
+  flex:1; min-width:0; color:var(--settings-text); background:transparent;
+  border:none; font-size:14px; padding:0; outline:none;
+}
+.settings-find:focus-within {border-color:var(--settings-accent)}
+.settings-results {padding:16px; overflow:auto; min-width:0; flex:1; color:var(--settings-muted); font-size:14px}
+.settings-results button {
+  width:100%; display:flex; align-items:center; gap:14px; margin-top:10px; text-align:left;
+  min-height:46px; padding:12px; border-radius:12px; background:var(--settings-surface); color:var(--settings-text);
+}
+.settings-results button:hover {background:var(--settings-hover)}
+.settings-results small {display:block; color:var(--settings-muted)}
+.settings-results button>span:last-child {margin-left:auto}
+.settings-results svg {color:var(--settings-accent);flex:none}
+.spoty-ui .spoty-settings-studio .spoty-settings-content[hidden] {display:none}
+.spoty-ui .spoty-settings-studio .spoty-settings-tabs {gap:4px}
+.spoty-ui .spoty-settings-studio .spoty-settings-tabs>button {flex:none; font-size:13px; font-weight:550; gap:10px; border-radius:12px}
+.spoty-ui .spoty-settings-studio .spoty-settings-tabs>button[aria-pressed=true] {
+  color:var(--settings-accent); background:color-mix(in srgb,var(--settings-accent) 11%,var(--settings-nav));
+  border-color:color-mix(in srgb,var(--settings-accent) 20%,transparent);
+}
+.spoty-ui .spoty-settings-studio .spoty-settings-content input[type=checkbox]:not(.sr-only) {
+  appearance:none; width:42px; height:24px; flex:none; border:1px solid #ffffff20;
+  background:#50545a; padding:2px; border-radius:30px; cursor:pointer;
+}
+.spoty-ui .spoty-settings-studio .spoty-settings-content input[type=checkbox]:not(.sr-only)::before {
+  content:""; display:block; width:18px; height:18px; border-radius:50%; background:white;
+}
+.spoty-ui .spoty-settings-studio .spoty-settings-content input[type=checkbox]:not(.sr-only):checked {background:var(--settings-accent)}
+.spoty-ui .spoty-settings-studio .spoty-settings-content input[type=checkbox]:not(.sr-only):checked::before {transform:translateX(18px);background:#101112}
+.settings-look-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:10px;margin:12px 0}
+.settings-look-grid button {border:1px solid var(--settings-edge);border-radius:12px;padding:5px 5px 9px;font-size:12px;font-weight:600}
+.settings-look-grid button>span {position:relative;display:flex;align-items:center;justify-content:center;height:53px;gap:4px;border-radius:8px;margin-bottom:8px}
+.settings-look-grid i {width:5px;height:13px;border-radius:4px;background:currentColor}
+.settings-look-grid i:nth-child(2) {height:28px}
+.settings-look-grid i:nth-child(3) {height:19px}
+.settings-look-grid svg {position:absolute;right:5px;top:5px;color:white}
+.settings-looks details {margin-top:12px;border-top:1px solid var(--settings-edge);padding-top:12px}
+.settings-looks summary {cursor:pointer;font-size:14px;font-weight:600}
+.settings-looks p:not(:empty) {font-size:13px;color:var(--settings-muted);margin:10px 0}
+.settings-looks textarea {display:block;width:100%;background:#0003;padding:10px;margin:10px 0;border-radius:8px;font-size:13px}
+@media (max-width:767px) {
+  .spoty-ui .spoty-settings-studio .spoty-settings-tabs {display:none}
+  .spoty-ui .spoty-settings-studio .spoty-settings-mobile-nav {
+    flex:none;display:flex;align-items:center;gap:12px;padding:6px 12px;background:var(--settings-nav);
+    color:var(--settings-muted);font-size:13px;
+  }
+  .spoty-ui .spoty-settings-studio .spoty-settings-mobile-nav select {
+    flex:1;min-width:0;min-height:44px;background:var(--settings-surface);color:var(--settings-text);
+    border-radius:10px;padding:0 12px;
+  }
+  .spoty-ui .spoty-settings-studio .spoty-settings-header {gap:6px;padding:6px 10px}
+  .spoty-ui .spoty-settings-studio .spoty-settings-header h2 {font-size:15px}
+  .settings-find {padding:0 8px;gap:6px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .spoty-settings-studio .spoty-settings-content input[type=checkbox]::before {transition:transform .16s}
+  .spoty-settings-studio .spoty-settings-section-heading {animation:spoty-section-in .18s ease-out}
+  .spoty-settings-studio .spoty-settings-tabs button {transition:background .16s,color .16s}
+  @keyframes spoty-section-in {from {transform:translateY(4px);opacity:.5}}
+}

@@ -7,3 +7,38 @@ assert.equal(activeLyricIndex(parsed.lines,0),-1);assert.equal(activeLyricIndex(
 const source=fs.readFileSync('src/components/player/LyricsPanel.tsx','utf8');assert(!source.includes('ratio * plainLines.length'));assert(!source.includes('handlePlainLineClick'));assert(source.includes('if(cancelled)return;'),'Late requests cannot replace another song');
 assert(!source.includes('Подстроить по вокалу'));assert(!source.includes('userOffset'));
 console.log('Lyrics timing passed: repeated LRC tags/fractions/word markers/offset, gaps/seeks, static plain text and request guard.');
+const {lyricSegments,wordFill}=ctx.exports;
+const examples=parseLrc('[offset:-250]\n[00:04][00:14]<00:04,20>Свет <00:05>в окне<00:06>\n[00:19]<00:19.1>bad <00:19>order\n[00:24]One two\n[00:29]Last');
+const [verse,repeat,bad,estimated,last]=examples.lines;
+assert.equal(examples.offsetSec,-.25);
+assert.equal(verse.text,'Свет в окне');
+assert.equal(verse.words.map(w=>w.text).join(''),verse.text);
+assert.equal(verse.words[0].time,4.2);
+assert.equal(verse.words[0].end,5);
+assert.equal(repeat.words[1].time,15);
+assert.equal(repeat.words[1].end,16);
+assert.equal(lyricSegments(verse,14,true).exact,true);
+assert.equal(lyricSegments(verse,5,false),undefined);
+assert.equal(bad.words,undefined);
+assert.equal(lyricSegments(estimated,29,false),undefined);
+assert.equal(lyricSegments(last,0,true),undefined);
+const guessed=lyricSegments(estimated,29,true);
+assert.equal(guessed.exact,false);
+assert.equal(guessed.segments.length,2);
+assert.equal(guessed.segments[0].end,guessed.segments[1].time);
+assert(guessed.segments[1].end<=29);
+assert.equal(wordFill(4,5,6),0);
+assert.equal(wordFill(5.5,5,6),50);
+assert.equal(wordFill(6.5,5,6),100);
+console.log('Enhanced LRC, duplicate lines, cue bounds, opt-in estimates and fill passed.');
+const inkModule={exports:{}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/player/lyricInk.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,inkModule);
+const ink=(...rgb)=>inkModule.exports.lyricInk(new Uint8ClampedArray(rgb));
+assert.equal(ink(120,120,120,255),'#58f5c2');
+assert.equal(ink(255,255,255,255),'#58f5c2');
+assert.equal(ink(255,0,0,255,0,255,255,255),ink(255,0,0,255));
+for (const color of [[0,0,54],[255,10,10],[20,250,120],[225,195,245]]) {
+ const c=ink(...color,255).slice(1).match(/../g).map(x=>parseInt(x,16));
+ assert(Math.max(...c)-Math.min(...c)>45);
+ assert(c.reduce((s,v,i)=>s+[.2126,.7152,.0722][i]*((v/255+.055)/1.055)**2.4,0)>=.52);
+}

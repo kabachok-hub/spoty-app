@@ -1,0 +1,29 @@
+.spoty-history {
+  color-scheme:dark; margin:auto; width:min(600px,94vw); max-width:none;
+  background:#15171a; color:#f7f7f8; border:1px solid #ffffff1a; border-radius:20px;
+  box-shadow:0 20px 80px #0008; padding:0;
+}
+.spoty-history::backdrop {background:#08090bc7}
+.spoty-history .history-content {display:flex;flex-direction:column;gap:12px;padding:clamp(14px,3vw,26px);max-height:86dvh;overflow:auto}
+.spoty-history header,.spoty-history label,.spoty-history button {display:flex;align-items:center;gap:10px;min-height:42px}
+.spoty-history header {justify-content:space-between}
+.spoty-history h2 {font-size:clamp(18px,4vw,25px);font-weight:750;line-height:1.15}
+.spoty-history button {padding:6px 10px;border-radius:10px;font-size:14px;justify-content:center;text-align:left}
+.spoty-history button:hover {background:#ffffff12}
+.spoty-history .history-restore {background:#ffffff09;color:#fff;flex:none}
+.spoty-history p,.spoty-history small,.spoty-history time {font-size:13px;color:#b8bec7}
+.spoty-history label {background:#ffffff0b;border-radius:12px;padding:0 14px}
+.spoty-history label:focus-within {box-shadow:0 0 0 1px var(--accent-color,#49d986)}
+.spoty-history input {background:none;outline:none;width:100%;min-width:0;font-size:15px}
+.history-ranges {display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+.spoty-history .history-ranges button {font-size:clamp(12px,3vw,14px);padding:4px}
+.spoty-history button[aria-pressed=true] {background:white;color:#131512;font-weight:650}
+.history-list {overflow:auto;min-height:min(20dvh,130px);overscroll-behavior:contain}
+.history-list button {width:100%}
+.history-list button span:first-child {position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:7px;background:#ffffff0d;flex:none;overflow:hidden}
+.history-list img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.history-list button:hover img {opacity:.25}
+.history-list button span+span {flex:1;min-width:0}
+.history-list b,.history-list small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spoty-history time {font-size:11px;width:62px;text-align:right}
+@media(max-height:500px){.history-list {flex:none;overflow:visible}}

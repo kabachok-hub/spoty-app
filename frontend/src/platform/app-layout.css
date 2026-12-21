@@ -192,7 +192,7 @@
   gap: clamp(20px, 3vw, 48px);
   flex: 1;
   min-height: 0;
-  width: min(100%, 1360px);
+  width: min(100%, 1680px);
   margin: 8px auto 0;
 }
 
@@ -207,6 +207,20 @@
   scrollbar-width: none;
   -ms-overflow-style: none;
   padding: 0 8px 4px;
+}
+
+.spoty-fullscreen-columns .spoty-player-art.flex-1:not(:has(.spoty-fullscreen-canvas)) {
+  container-type: size;
+}
+
+.spoty-fullscreen-columns .spoty-player-art.flex-1 > .aspect-square {
+  width: min(88cqh, 86cqw, 550px);
+  max-width: none;
+  max-height: none;
+}
+
+.spoty-fullscreen-columns .spoty-player-art.flex-1 > .aspect-square[data-large] {
+  width: min(96cqh, 94cqw, 640px);
 }
 
 .spoty-fullscreen-main::-webkit-scrollbar {

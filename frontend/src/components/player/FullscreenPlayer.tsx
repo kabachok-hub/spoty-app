@@ -475,6 +475,7 @@ export const FullscreenPlayer: React.FC = () => {
           ) : (
             /* CLASSIC & LARGE MODES */
             <div
+              data-large={playerStyle === 'large' || undefined}
               className={`relative aspect-square w-full ${
                 playerStyle === 'large'
                   ? 'max-w-[280px] sm:max-w-[340px] max-h-[36vh]'

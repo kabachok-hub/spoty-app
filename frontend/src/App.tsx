@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import ClientTools from './components/ClientTools';
+import ListeningHistory from './components/ListeningHistory';
 import { useUserStore } from './store/userStore';
 import { useSettingsStore } from './store/settingsStore';
 import { usePlayerStore } from './store/playerStore';
@@ -150,6 +152,8 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen text-white flex flex-col font-sans transition-colors duration-300 relative overflow-x-hidden">
       <PlaybackRuntime />
+      <ClientTools />
+      <ListeningHistory />
       {/* ── Live / Animated Background Layer ── */}
       <LiveBackground />
       {/* Top Header with desktop tabs */}

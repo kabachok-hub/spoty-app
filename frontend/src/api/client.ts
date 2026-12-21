@@ -25,6 +25,9 @@ export const apiClient = axios.create({
 // Interceptor to inject Telegram InitData and persistent Auth Token
 apiClient.interceptors.request.use(async (config) => {
   if (config.method === 'get' && !config.timeout) config.timeout = 30000;
+  if (import.meta.env.VITE_SPOTY_LAB==='1' && config.url?.startsWith('/auth/customization') && config.method!=='get') {
+    throw new axios.AxiosError('Spoty Lab · настройки только на этом устройстве','LAB_LOCAL',config);
+  }
   const tg = (window as any).Telegram?.WebApp;
   if (tg && tg.initData) {
     config.headers['X-Telegram-Init-Data'] = tg.initData;
@@ -55,6 +58,7 @@ export const api = {
     return res.data;
   },
   saveCustomization: async (customization: any): Promise<{ customization: any; updated_at: number }> => {
+    if(import.meta.env.VITE_SPOTY_LAB==='1') return {customization,updated_at:0};
     const res = await apiClient.put('/auth/customization', { customization });
     return res.data;
   },
