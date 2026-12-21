@@ -1,6 +1,7 @@
+import './compactPlayer.css';
 import React, {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Monitor, Smartphone, X, Maximize2, Play, Pause, SkipBack, SkipForward, Music} from 'lucide-react';
+import {Minus, Monitor, Smartphone, X, Maximize2, Play, Pause, SkipBack, SkipForward, Music} from 'lucide-react';
 import {apiClient} from '../api/client';
 import {usePlayerStore} from '../store/playerStore';
 import {useSettingsStore} from '../store/settingsStore';
@@ -17,19 +18,32 @@ function Compact({exit}:{exit:()=>void}){
   const duration=usePlayerStore(s=>s.duration);
   const playing=usePlayerStore(s=>s.isPlaying);
   const actions=usePlayerStore.getState();
-  const control='grid place-items-center rounded-full h-9 w-9 hover:bg-white/10 disabled:opacity-40';
-  return createPortal(<div style={{zIndex:2147483647,background:'linear-gradient(112deg, #1d2729, #101114 75%)'}}
-    className="fixed inset-0 flex items-center gap-2 p-3 text-white" role="region" aria-label="Мини-плеер">
-    {track?.cover_url?<img src={track.cover_url} alt="" className="h-12 w-12 object-cover rounded-lg"/>:<Music/>}
-    <div className="flex-1 min-w-0"><strong className="block truncate text-sm">{track?.title || 'Выбери трек'}</strong>
-      <span className="block truncate text-xs text-zinc-400">{track?.artist_name || 'Spoty'}</span></div>
-    <div className="flex">
-      <button className={control} disabled={!track} aria-label="Предыдущий" onClick={()=>actions.prevTrack()}><SkipBack size={17}/></button>
-      <button className={control+' bg-white text-black hover:!bg-zinc-200'} disabled={!track} aria-label={playing?'Пауза':'Играть'} onClick={()=>actions.togglePlay()}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>
-      <button className={control} disabled={!track} aria-label="Следующий" onClick={()=>actions.nextTrack()}><SkipForward size={17}/></button>
-      <button className={control} aria-label="Развернуть Spoty" title="Развернуть Spoty" onClick={exit}><Maximize2 size={16}/></button>
+  const time=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
+  const end=Number.isFinite(duration)&&duration>0?duration:0;
+  const now=Math.min(end,Math.max(0,position||0));
+  const windowAction=(action:'close'|'minimize')=>void nativeCall('mini',{action}).catch(exit);
+  return createPortal(<div className="spoty-compact" role="region" aria-label="Мини-плеер">
+    <div className="sc-cover">
+      <Music size={28}/>
+      {track?.cover_url && <img key={track.cover_url} src={track.cover_url} alt="" draggable={false}
+        onError={e=>{e.currentTarget.hidden=true}}/>}
     </div>
-    <input className="absolute bottom-1 left-3 h-2 cursor-pointer" style={{width:'calc(100% - 24px)',accentColor:'var(--accent-color,#60ecad)'}} aria-label="Позиция" type="range" min={0} disabled={!duration} max={duration || 1} value={Math.min(position,duration)||0} onChange={e=>actions.seek(Number(e.target.value))}/>
+    <div className="sc-info"><strong>{track?.title || 'Выбери трек'}</strong>
+      <span>{track?.artist_name || 'Spoty'}</span></div>
+    <div className="sc-window">
+      <button title="Свернуть" aria-label="Свернуть" onClick={()=>windowAction('minimize')}><Minus size={15}/></button>
+      <button aria-label="Развернуть Spoty" title="Развернуть Spoty (Esc)" onClick={exit}><Maximize2 size={14}/></button>
+      <button title="Скрыть в трей" aria-label="Скрыть в трей" onClick={()=>windowAction('close')}><X size={16}/></button>
+    </div>
+    <div className="sc-playback">
+      <button disabled={!track} aria-label="Предыдущий" onClick={()=>actions.prevTrack()}><SkipBack size={16} fill="currentColor"/></button>
+      <button className="sc-toggle" disabled={!track} aria-label={playing?'Пауза':'Играть'} onClick={()=>actions.togglePlay()}>{playing?<Pause size={16} fill="currentColor"/>:<Play size={16} fill="currentColor"/>}</button>
+      <button disabled={!track} aria-label="Следующий" onClick={()=>actions.nextTrack()}><SkipForward size={16} fill="currentColor"/></button>
+    </div>
+    <div className="sc-time">{time(now)} <span>/ {time(end)}</span></div>
+    <input className="sc-seek" style={{'--progress':(end?100*now/end:0)+'%'} as React.CSSProperties}
+      aria-label="Позиция" aria-valuetext={time(now)} type="range" min={0} step={0.1} disabled={!end} max={end||1}
+      value={now} onChange={e=>actions.seek(Number(e.target.value))}/>
   </div>,document.body);
 }
 

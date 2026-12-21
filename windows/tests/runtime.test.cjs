@@ -2,11 +2,11 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 function setup(){
  const calls=[],handlers={},ipc={},views=[],windows=[];
  class Contents extends EventEmitter{constructor(){super();this.mainFrame={url:''};this.sent=[];this.session={setPermissionRequestHandler(){}};}send(...args){this.sent.push(args);}setWindowOpenHandler(){}loadURL(url){this.mainFrame.url=url;return Promise.resolve();}close(){}}
- class View{constructor(options){this.options=options;this.webContents=new Contents();views.push(this);}setBackgroundColor(){}setBounds(bounds){this.bounds=bounds;}setBorderRadius(){}}
- class Window extends EventEmitter{constructor(options){super();windows.push(this);this.options=options;this.visible=true;this.minimized=false;this.contentView={addChildView(){}};this.bounds={x:100,y:100,width:1400,height:900};}getContentSize(){return[this.bounds.width,this.bounds.height];}getBounds(){return this.bounds;}isVisible(){return this.visible;}isMinimized(){return this.minimized;}isMaximized(){return false;}isFullScreen(){return false;}setBounds(b){this.bounds=b;calls.push(['bounds',b]);}show(){}focus(){}on(...args){return super.on(...args);}}
+ class View{constructor(options){this.options=options;this.webContents=new Contents();views.push(this);}setVisible(v){this.visible=v}setBackgroundColor(){}setBounds(bounds){this.bounds=bounds;}setBorderRadius(){}}
+ class Window extends EventEmitter{constructor(options){super();windows.push(this);this.options=options;this.visible=true;this.minimized=false;this.contentView={addChildView(){}};this.bounds={x:100,y:100,width:1400,height:900};}getNormalBounds(){return this.bounds}setMinimumSize(){}setMaximizable(){}setAlwaysOnTop(v){this.top=v}minimize(){this.minimized=true}close(){this.closed=true}getContentSize(){return[this.bounds.width,this.bounds.height];}getBounds(){return this.bounds;}isVisible(){return this.visible;}isMinimized(){return this.minimized;}isMaximized(){return false;}isFullScreen(){return false;}setBounds(b){this.bounds=b;calls.push(['bounds',b]);}show(){}focus(){}on(...args){return super.on(...args);}}
  const app=new EventEmitter();Object.assign(app,{requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),getVersion:()=> '0.2.2',getPath:()=>'/unused-test-profile',quit(){}});
  const electron={app,BaseWindow:Window,WebContentsView:View,ipcMain:{on:(name,fn)=>ipc[name]=fn,handle:(name,fn)=>ipc[name]=fn},
- protocol:{registerSchemesAsPrivileged(){},handle:(name,fn)=>handlers[name]=fn},nativeTheme:{},screen:{getCursorScreenPoint:()=>({x:120,y:130})},
+ protocol:{registerSchemesAsPrivileged(){},handle:(name,fn)=>handlers[name]=fn},nativeTheme:{},screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:1920,height:1040}}),getCursorScreenPoint:()=>({x:120,y:130})},
  net:{fetch:(url,options)=>{calls.push(['fetch',url,options]);return Promise.resolve({});}},shell:{openExternal(){}},safeStorage:{},
  Tray:class{setToolTip(){}setContextMenu(){}on(){}},Menu:{buildFromTemplate:()=>({})},nativeImage:{createFromPath:()=>({resize:()=>({})})}};
  const context={require:name=>name==='electron'?electron:name==='./server-config.json'?{apiOrigin:'https://api.example.test'}:require(name.startsWith('./')?path.resolve(__dirname,'..',name):name),__dirname:path.resolve(__dirname,'..'),Response,URL,Promise,Date,console};
@@ -29,6 +29,23 @@ test('isolated chrome cannot read session vault and iframe cannot resize window'
  s.ipc['spoty:window']({sender:page.webContents,senderFrame:page.webContents.mainFrame},{action:'resize',phase:'start',edge:'e'});
  s.ipc['spoty:window']({sender:page.webContents,senderFrame:page.webContents.mainFrame},{action:'resize',phase:'move',edge:'e'});
  assert.equal(s.calls.filter(x=>x[0]==='bounds').length,0);
+});
+test('compact mode fills the window and restores the original frame and bounds',async()=>{
+ const s=setup();await new Promise(setImmediate);
+ const [chrome,page]=s.views, w=s.windows[0], sender=page.webContents;
+ const mini=data=>s.ipc['spoty:command']({sender,senderFrame:sender.mainFrame},JSON.stringify({id:1,command:'mini',data})).result.enabled;
+ const initial=w.bounds, frame=page.bounds;
+ assert.equal(mini({enabled:true}),true);
+ assert.equal(chrome.visible,false);
+ assert.deepEqual({...page.bounds},{x:0,y:0,width:432,height:112});
+ assert.equal(w.top,true);
+ mini({action:'minimize'});assert.equal(w.minimized,true);
+ mini({action:'close'});assert.equal(w.closed,true);
+ assert.equal(mini({enabled:false}),false);
+ assert.equal(chrome.visible,true);
+ assert.deepEqual(page.bounds,frame);
+ assert.deepEqual(w.bounds,initial);
+ assert.equal(w.top,false);
 });
 test('host visibility reaches decorations without throttling the music renderer',async()=>{
  const s=setup();await new Promise(setImmediate);const window=s.windows[0],page=s.views[1],wc=page.webContents;

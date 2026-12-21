@@ -48,7 +48,16 @@ else {
         window.contentView.addChildView(page);
         chrome.setBackgroundColor('#00000000');
         page.setBackgroundColor('#121212');
-        const layout = () => { const [width, height] = window.getContentSize(), expanded = window.isMaximized() || window.isFullScreen(); chrome.setBounds({ x: 0, y: 0, width, height }); page.setBounds(contentBounds(width, height, expanded)); page.setBorderRadius(expanded ? 0 : 10); chrome.webContents.send('spoty:window-state', { maximized: expanded, version: app.getVersion() }); };
+        let normal = null;
+        const layout = () => {
+            chrome.setVisible(!normal);
+            if (normal) {
+                const [width, height] = window.getContentSize();
+                page.setBounds({ x: 0, y: 0, width, height });
+                page.setBorderRadius(16);
+                return;
+            }
+            const [width, height] = window.getContentSize(), expanded = window.isMaximized() || window.isFullScreen(); chrome.setBounds({ x: 0, y: 0, width, height }); page.setBounds(contentBounds(width, height, expanded)); page.setBorderRadius(expanded ? 0 : 10); chrome.webContents.send('spoty:window-state', { maximized: expanded, version: app.getVersion() }); };
         for (const name of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'])
             window.on(name, layout);
         layout();
@@ -84,7 +93,6 @@ else {
             }
         });
         const contents = page.webContents;
-        let normal = null;
         function miniMode(enabled) {
             if (enabled === !!normal) return enabled;
             if (enabled) {
@@ -92,10 +100,10 @@ else {
                 normal = {bounds:window.getNormalBounds(), maximized:window.isMaximized()};
                 if (normal.maximized) window.unmaximize();
                 const area = screen.getDisplayMatching(window.getBounds()).workArea;
-                window.setMinimumSize(360, 134);
+                window.setMinimumSize(360, 112);
                 window.setMaximizable(false);
-                window.setBounds({x:area.x+Math.max(0,area.width-452), y:area.y+Math.max(0,area.height-165),
-                    width:Math.max(360,Math.min(area.width,432)),height:144});
+                window.setBounds({x:area.x+Math.max(0,area.width-452), y:area.y+Math.max(0,area.height-132),
+                    width:Math.max(360,Math.min(area.width,432)),height:112});
                 window.setAlwaysOnTop(true);
             } else {
                 const previous = normal;
@@ -147,6 +155,12 @@ else {
             let result = {};
             switch (message.command) {
                 case 'mini':
+                    if (normal && ['minimize','close'].includes(message.data?.action)) {
+                        if (message.data.action === 'minimize') window.minimize();
+                        else window.close();
+                        result = {enabled:true};
+                        break;
+                    }
                     if (typeof message.data?.enabled !== 'boolean') throw Error('Invalid mode');
                     result = {enabled:miniMode(message.data.enabled)};
                     break;

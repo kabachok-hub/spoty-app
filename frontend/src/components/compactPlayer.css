@@ -1,0 +1,53 @@
+@media (min-width:768px) and (max-width:1180px) {
+  .spoty-ui.native-desktop .spoty-transport-extras > .spoty-compact-launch { grid-area:1 / 1 }
+}
+html:has(body > .spoty-compact), body:has(> .spoty-compact) {
+  overflow:hidden !important;
+  scrollbar-gutter:auto !important;
+}
+body:has(> .spoty-compact) > :not(.spoty-compact) { visibility:hidden !important }
+.spoty-compact {
+  position:fixed; inset:0; z-index:2147483647;
+  display:grid; grid-template-columns:78px minmax(0,1fr) auto;
+  grid-template-rows:40px 38px; align-content:center; align-items:center;
+  column-gap:12px; padding:10px 14px 18px; overflow:hidden;
+  color:#fafbfc; background:radial-gradient(ellipse 75% 180% at 0% 0%,#263d39,transparent),#15171b;
+  box-shadow:inset 0 0 0 1px #ffffff18; border-radius:16px;
+  -webkit-app-region:drag; user-select:none;
+}
+.sc-cover {
+  position:relative; grid-row:1/3; height:100%; display:grid; place-items:center;
+  overflow:hidden; border-radius:11px; background:#ffffff0c; color:#8ee7bb;
+}
+.sc-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+.sc-info { min-width:0 }
+.sc-info > * { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.sc-info strong { font-size:15px; line-height:21px; font-weight:750 }
+.sc-info span { font-size:12px; line-height:17px; color:#b5bcbe }
+.sc-window,.sc-playback { display:flex; align-items:center; gap:3px; width:max-content; -webkit-app-region:no-drag }
+.sc-window { align-self:start; margin:-4px -5px 0 0; justify-self:end; color:#b2b8bd }
+.sc-playback { align-self:end; margin-left:-6px; gap:6px }
+.spoty-compact button {
+  display:grid; place-items:center; width:28px; height:28px; padding:0;
+  background:transparent; color:inherit; border:0; border-radius:50%; cursor:pointer;
+}
+.spoty-compact button:hover { background:#ffffff18; color:white }
+.sc-window button:last-child:hover { background:#b33143 }
+.spoty-compact .sc-toggle { width:32px; height:32px; background:#fafafa; color:#101313 }
+.spoty-compact .sc-toggle:hover { background:#80edb3; color:#101313 }
+.spoty-compact button:disabled { opacity:.45 }
+.sc-time { justify-self:end; font-size:11px; font-variant-numeric:tabular-nums; align-self:end; margin-bottom:6px }
+.sc-time span { color:#9ca6a8 }
+.spoty-compact .sc-seek {
+  position:absolute; bottom:3px; left:14px; width:calc(100% - 28px); height:14px;
+  cursor:pointer; appearance:none; background:transparent; margin:0; -webkit-app-region:no-drag;
+}
+.sc-seek::-webkit-slider-runnable-track {
+  height:3px; border-radius:5px;
+  background:linear-gradient(to right,#68e5a5 var(--progress),#ffffff26 var(--progress));
+}
+.sc-seek::-webkit-slider-thumb {
+  appearance:none; width:9px; height:9px; margin-top:-3px; background:white;
+  border-radius:50%; opacity:0;
+}
+.sc-seek:is(:hover,:focus-visible)::-webkit-slider-thumb { opacity:1 }

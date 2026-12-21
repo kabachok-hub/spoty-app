@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import {
   Play,
   Pause,
+  PictureInPicture2,
   SkipBack,
   SkipForward,
   Shuffle,
@@ -166,6 +167,14 @@ export const MiniPlayer: React.FC = () => {
     setShowVolumePanel((prev) => !prev);
   };
 
+  const compactButton = window.SpotyDesktop && (
+    <button type="button" className="spoty-compact-launch p-1 xl:p-2 text-zinc-400 hover:text-white hover:bg-white/5 rounded-full"
+      title={english ? 'Mini player' : 'Мини-плеер'} aria-label={english ? 'Mini player' : 'Мини-плеер'}
+      onClick={() => window.dispatchEvent(new Event('spoty:mini'))}>
+      <PictureInPicture2 size={18} />
+    </button>
+  );
+
   const getVolumeIcon = () => {
     if (isMuted || currentVolume === 0) return <VolumeX size={19} className="text-red-400" />;
     if (currentVolume < 0.5) return <Volume1 size={19} className="text-zinc-300" />;
@@ -191,6 +200,7 @@ export const MiniPlayer: React.FC = () => {
             <div className="spoty-mobile-mini-artist"><ArtistNames track={currentTrack} /></div>
           </div>
           <div className="spoty-mobile-mini-actions">
+            {compactButton}
             <button type="button" onClick={handleLikeToggle} aria-pressed={isLiked}
               aria-label={english ? 'Like track' : 'Нравится'}>
               <Heart size={20} aria-hidden="true" fill={isLiked ? 'currentColor' : 'none'} />
@@ -384,6 +394,7 @@ export const MiniPlayer: React.FC = () => {
             <VolumeControl showPercentage={false} showStepButtons={false} showPresets={false} />
           </div>
 
+          {compactButton}
           {/* Fullscreen Player toggle */}
           <button
             onClick={handleOpenFullscreen}
