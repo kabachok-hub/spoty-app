@@ -25,7 +25,7 @@ export const useAppUpdates = create<UpdateState>((set, get) => ({
     finally { clearTimeout(timer); }
   },
 }));
-type Transfer = { phase: 'idle' | 'downloading' | 'downloaded' | 'installing' | 'error'; progress: number; permissionRequired?: boolean };
+type Transfer = { phase: 'idle' | 'downloading' | 'downloaded' | 'installing' | 'error'; progress: number; permissionRequired?: boolean; launchFailed?: boolean };
 export const useUpdateTransfer = create<Transfer>(() => ({ phase: 'idle', progress: 0 }));
 let poll: ReturnType<typeof setTimeout> | undefined;
 async function refreshTransfer() {
@@ -36,19 +36,35 @@ async function refreshTransfer() {
   } catch { useUpdateTransfer.setState({ phase: 'error', progress: 0 }); }
 }
 export async function openAppUpdate() {
-  if (useUpdateTransfer.getState().phase === 'downloading') return;
+  const transfer = useUpdateTransfer.getState();
+  if (transfer.phase === 'downloading' || transfer.phase === 'installing') return;
   clearTimeout(poll);
   try {
-    if (useUpdateTransfer.getState().phase === 'downloaded') {
-      useUpdateTransfer.setState({ phase: 'installing', progress: 100, permissionRequired: false });
+    if (transfer.phase === 'downloaded' || transfer.launchFailed) {
+      useUpdateTransfer.setState({ phase: 'installing', progress: 100, permissionRequired: false, launchFailed: false });
       const state = await nativeCall<Transfer>('updateInstall');
       useUpdateTransfer.setState(state);
     } else {
       const release = useAppUpdates.getState().release;
       if (!release) return;
-      useUpdateTransfer.setState({ phase: 'downloading', progress: 0, permissionRequired: false });
+      useUpdateTransfer.setState({ phase: 'downloading', progress: 0, permissionRequired: false, launchFailed: false });
       await nativeCall('updateStart', { version: release.version });
       await refreshTransfer();
     }
-  } catch { useUpdateTransfer.setState({ phase: 'error', progress: 0 }); }
+  } catch {
+    if (window.SpotyDesktop && (transfer.phase === 'downloaded' || transfer.launchFailed)) {
+      try {
+        const status = await nativeCall<Transfer>('updateStatus');
+        if (status.launchFailed || status.phase === 'downloaded') {
+          useUpdateTransfer.setState({ phase: 'error', launchFailed: true, progress: 100 });
+          return;
+        }
+      } catch { /* IPC unavailable */ }
+    }
+    useUpdateTransfer.setState({ phase: 'error', progress: 0, launchFailed: false });
+  }
+}
+export async function revealAppUpdate() {
+  try { await nativeCall('updateReveal'); }
+  catch { useUpdateTransfer.setState({ phase: 'error', progress: 0, launchFailed: false }); }
 }

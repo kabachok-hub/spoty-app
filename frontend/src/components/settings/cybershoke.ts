@@ -26,6 +26,9 @@ type Entry = {
   source: string;
   tag: string;
   video: boolean;
+  popularity: number;
+  published: number;
+  keywords: string;
 };
 let cache: { time: number; cards: Entry[] } | undefined;
 export async function readWorkshop(
@@ -81,6 +84,11 @@ export async function readWorkshop(
         url,
         thumb,
         video,
+        popularity: Number(row.stats?.installs) || 0,
+        published: Number(row.published) || 0,
+        keywords: Array.isArray(row.tags)
+          ? row.tags.slice(0, 20).join(' ').slice(0, 500)
+          : '',
         tag: categories[row.category] || 'Прочее',
         source:
           'CYBERSHOKE · ' +

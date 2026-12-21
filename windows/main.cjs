@@ -126,6 +126,7 @@ else {
                     return require('./collection.cjs').collection(window,message.data).then(result => ({id:message.id,result}));
                 case 'updateStart': result = updater.start(message.data?.version); break;
                 case 'updateStatus': result = updater.status(); break;
+                case 'updateReveal': return updater.reveal(file => shell.showItemInFolder(file)).then(result => ({ id: message.id, result }));
                 case 'updateInstall': return updater.install().then(result => ({ id: message.id, result }));
                 case 'vaultGet':
                     result = { token: read() };

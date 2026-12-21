@@ -1,5 +1,5 @@
 import { readWorkshop } from './cybershoke';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Heart,
@@ -7,6 +7,7 @@ import {
   Search,
   Pause,
   Shuffle,
+  SlidersHorizontal,
   X,
   Film,
   Image as Picture,
@@ -31,6 +32,9 @@ type Card = {
   tag: string;
   video: boolean;
   preset?: string;
+  popularity?: number;
+  published?: number;
+  keywords?: string;
 };
 const topics: Record<string, string> = {
   Все: 'landscape',
@@ -42,6 +46,12 @@ const topics: Record<string, string> = {
   Игры: 'videogame',
   'Пиксель-арт': 'pixel art',
   Минимализм: 'minimalism',
+  Абстракция: 'abstract',
+  'Зимняя ночь': 'winter night snow',
+  Киберпанк: 'cyberpunk neon',
+  'Lo-Fi': 'lo-fi chill',
+  Музыка: 'music synthwave',
+  Прочее: '',
 };
 const tags: Record<string, string> = {
   fishing_frogs: 'Природа',
@@ -73,7 +83,7 @@ const videos: Card[] = VIDEO_PRESETS.map((v) => ({
     : 'Spoty',
   video: true,
 }));
-const modes = ['Все', 'CYBERSHOKE', 'Живые', 'Статичные', 'Избранное', 'Мои'];
+const modes = ['Все', 'Живые', 'Статичные', 'Избранное', 'Мои'];
 const base = (url: string) => url.replace(/#spoty-pan$/, '');
 const favoriteKey = 'spoty.workshop.v1';
 function readFavorites(): Card[] {
@@ -233,30 +243,43 @@ function Preview({
         <small>
           {card.source} {dimensions}
         </small>
-        <div className="ws-fit">
-          <select
-            aria-label="Размер фона"
-            value={fit}
-            onChange={(e) => {
-              setFit(e.target.value as typeof fit);
-              if (e.target.value === 'contain') setPan(false);
-            }}
-          >
-            <option value="cover">Заполнить</option>
-            <option value="contain">Целиком</option>
-          </select>
-          <select
-            aria-label="Положение фона"
-            value={pos}
-            onChange={(e) => setPos(e.target.value as typeof pos)}
-          >
-            <option value="center">По центру</option>
-            <option value="left">Слева</option>
-            <option value="right">Справа</option>
-            <option value="top">Сверху</option>
-            <option value="bottom">Снизу</option>
-          </select>
-        </div>
+        <details>
+          <summary>Настроить кадр</summary>
+          <div className="ws-fit">
+            <select
+              aria-label="Размер фона"
+              value={fit}
+              onChange={(e) => {
+                setFit(e.target.value as typeof fit);
+                if (e.target.value === 'contain') setPan(false);
+              }}
+            >
+              <option value="cover">Заполнить</option>
+              <option value="contain">Целиком</option>
+            </select>
+            <select
+              aria-label="Положение фона"
+              value={pos}
+              onChange={(e) => setPos(e.target.value as typeof pos)}
+            >
+              <option value="center">По центру</option>
+              <option value="left">Слева</option>
+              <option value="right">Справа</option>
+              <option value="top">Сверху</option>
+              <option value="bottom">Снизу</option>
+            </select>
+          </div>
+          {!card.video && !economy && fit === 'cover' && (
+            <label>
+              <input
+                type="checkbox"
+                checked={pan}
+                onChange={(e) => setPan(e.target.checked)}
+              />{' '}
+              Плавное движение
+            </label>
+          )}
+        </details>
         {card.id.startsWith('cs-') &&
           !document.documentElement.classList.contains('native-android') &&
           /^https:\/\/cloud\.cybershoke\.net\/img\/ext-workshop\//.test(
@@ -271,23 +294,11 @@ function Preview({
               {saving || 'Скачать файл'}
             </button>
           )}
-        {card.id.startsWith('wm') && (
-          <small>Источник № {card.id.slice(2)}</small>
-        )}
+
         {error && (
           <small role="alert">
             Фон не загрузился. Выбери другой или повтори просмотр.
           </small>
-        )}
-        {!card.video && !economy && fit === 'cover' && (
-          <label>
-            <input
-              type="checkbox"
-              checked={pan}
-              onChange={(e) => setPan(e.target.checked)}
-            />{' '}
-            Плавное движение
-          </label>
         )}
         {card.video && economy && (
           <small>В режиме экономии на фоне будет заставка.</small>
@@ -315,8 +326,28 @@ function Preview({
   );
 }
 
-export function BackgroundWorkshop() {
+export function BackgroundWorkshop({ apiKey }: { apiKey?: string } = {}) {
   const store = useCustomizationStore();
+  const root = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) =>
+      setCompact(entry.contentRect.width <= 530),
+    );
+    if (root.current) observer.observe(root.current);
+    return () => observer.disconnect();
+  }, []);
+  function choose(c: Card) {
+    select(c);
+    setOpened(true);
+    if (compact)
+      requestAnimationFrame(() =>
+        root.current
+          ?.querySelector('.ws-stage')
+          ?.scrollIntoView({ block: 'nearest' }),
+      );
+  }
   const [mode, setMode] = useState('Все'),
     [tag, setTag] = useState('Все'),
     [query, setQuery] = useState(''),
@@ -336,12 +367,14 @@ export function BackgroundWorkshop() {
       : store.bgType === 'custom_url'
         ? base(store.customBgUrl)
         : '';
-  const [selected, select] = useState<Card | undefined>(
-    videos.find((v) => v.url === current) || videos[2],
-  );
-  const cs = mode === 'CYBERSHOKE';
+  const [selected, select] = useState<Card | undefined>();
+  const [source, setSource] = useState('Все источники');
+  const [filters, setFilters] = useState(false);
+  const shared = mode !== 'Мои' && mode !== 'Избранное';
+  useEffect(() => setOpened(false), [mode, term, tag, source, order]);
+  const cs = shared && (source === 'Все источники' || source === 'CYBERSHOKE');
   const [external, setExternal] = useState<Card[]>([]);
-  const [kind, setKind] = useState('Все форматы');
+
   const [status, setStatus] = useState('');
   const [reload, setReload] = useState(0);
   useEffect(() => {
@@ -359,7 +392,11 @@ export function BackgroundWorkshop() {
       });
     return () => ctrl.abort();
   }, [cs, reload]);
-  const online = mode === 'Все' || mode === 'Статичные';
+  const online =
+    shared &&
+    mode !== 'Живые' &&
+    tag !== 'Прочее' &&
+    (source === 'Все источники' || source === 'Wallhaven');
   useEffect(() => {
     const t = setTimeout(() => {
       setTerm(query.trim());
@@ -380,7 +417,7 @@ export function BackgroundWorkshop() {
       .filter(Boolean)
       .join(' ');
     api
-      .searchWallpapers(q, page, order)
+      .searchWallpapers(q, page, order, apiKey || undefined)
       .then((res) => {
         if (!live) return;
         const data = res.wallpapers
@@ -414,7 +451,7 @@ export function BackgroundWorkshop() {
     return () => {
       live = false;
     };
-  }, [tag, term, page, order, online, retry]);
+  }, [tag, term, page, order, online, retry, apiKey]);
   const cards = useMemo(() => {
     const mine = store.savedBgUrls
       .filter((s) => s.type !== 'youtube' && s.type !== 'steam')
@@ -430,33 +467,40 @@ export function BackgroundWorkshop() {
             tag: 'Мои',
           },
       );
-    const local = cs
-      ? external.filter(
-          (c) => kind === 'Все форматы' || c.video === (kind === 'Видео'),
-        )
-      : mode === 'Мои'
-        ? mine
-        : mode === 'Избранное'
-          ? favorites
-          : mode === 'Статичные'
-            ? []
-            : videos;
-    const filtered = local.filter(
-      (c) =>
-        (tag === 'Все' ||
-          tag === c.tag ||
-          (tag === 'Пиксель-арт' && c.id.includes('pixel'))) &&
-        [c.title, c.tag, c.id, c.source]
-          .join(' ')
+    const matches = (c: Card) =>
+      (mode !== 'Живые' || c.video) &&
+      (mode !== 'Статичные' || !c.video) &&
+      (tag === 'Все' ||
+        tag === c.tag ||
+        (tag === 'Пиксель-арт' && c.id.includes('pixel')) ||
+        (c.keywords || '')
           .toLowerCase()
-          .includes(term.toLowerCase()),
+          .split(' ')
+          .includes(tag.toLowerCase())) &&
+      [c.title, c.tag, c.id, c.source, c.keywords]
+        .join(' ')
+        .toLowerCase()
+        .includes(term.toLowerCase());
+    if (!shared)
+      return (mode === 'Избранное' ? favorites : mine).filter(matches);
+    const community = cs
+      ? external
+          .filter(matches)
+          .sort((a, b) =>
+            order === 'date_added'
+              ? (b.published || 0) - (a.published || 0)
+              : (b.popularity || 0) - (a.popularity || 0),
+          )
+      : [];
+    const presets = videos.filter(
+      (c) =>
+        matches(c) &&
+        (source === 'Все источники' || c.source.startsWith(source)),
     );
-    const result =
-      online && mode === 'Все'
-        ? filtered
-            .slice(0, 3)
-            .concat(remote.slice(0, 3), filtered.slice(3), remote.slice(3))
-        : filtered.concat(online ? remote : []);
+    const lists = [community, online ? remote : [], presets];
+    const result: Card[] = [];
+    for (let i = 0; i < Math.max(...lists.map((l) => l.length)); i++)
+      for (const list of lists) if (list[i]) result.push(list[i]);
     return Array.from(new Map(result.map((c) => [c.url, c])).values());
   }, [
     mode,
@@ -468,9 +512,12 @@ export function BackgroundWorkshop() {
     online,
     cs,
     external,
-    kind,
+    source,
+    order,
+    shared,
   ]);
-  const card = cards.find((c) => c.url === selected?.url) || cards[0];
+  const card =
+    cards.find((c) => c.url === (selected?.url || current)) || cards[0];
   function favorite(c: Card) {
     const next = favorites.some((x) => x.url === c.url)
       ? favorites.filter((x) => x.url !== c.url)
@@ -483,35 +530,63 @@ export function BackgroundWorkshop() {
       setWarning('Не удалось сохранить избранное на устройстве.');
     }
   }
+  const sorting = (
+    <select
+      className="ws-order"
+      aria-label="Сортировка"
+      value={order}
+      onChange={(e) => {
+        setOrder(e.target.value);
+        setPage(1);
+      }}
+    >
+      <option value="toplist">Популярные</option>
+      <option value="date_added">Новые</option>
+    </select>
+  );
   return (
-    <div className="ws">
-      <div className="ws-tabs">
-        {modes.map((m) => (
-          <button
-            type="button"
-            key={m}
-            aria-pressed={m === mode}
-            onClick={() => {
-              setMode(m);
-              setTag('Все');
-              setPage(1);
-              setQuery('');
-              setTerm('');
-            }}
-          >
-            {m}
-            {m === 'Избранное' && favorites.length
-              ? ' ' + favorites.length
-              : ''}
-          </button>
-        ))}
+    <div className="ws" ref={root}>
+      <div className="ws-bar">
+        <div className="ws-tabs">
+          {modes.map((m) => (
+            <button
+              type="button"
+              key={m}
+              aria-pressed={mode === m}
+              onClick={() => {
+                setMode(m);
+                setPage(1);
+                setFilters(false);
+                if (
+                  m === 'Мои' ||
+                  m === 'Избранное' ||
+                  (m === 'Живые' && source === 'Wallhaven') ||
+                  (m === 'Статичные' &&
+                    ['Spoty', 'Wikimedia Commons'].includes(source))
+                )
+                  setSource('Все источники');
+                if (m === 'Мои' || m === 'Избранное') {
+                  setTag('Все');
+                  setQuery('');
+                  setTerm('');
+                }
+              }}
+            >
+              {m}
+              {m === 'Избранное' && favorites.length
+                ? ' ' + favorites.length
+                : ''}
+            </button>
+          ))}
+        </div>
+        {shared && !compact && sorting}
       </div>
-      <div className="ws-row">
+      <div className="ws-tools">
         <label className="ws-search">
           <Search size={16} />
           <input
             aria-label="Поиск фонов"
-            placeholder="Поиск фонов"
+            placeholder={compact ? 'Поиск' : 'Название, тема или автор'}
             value={query}
             maxLength={70}
             onChange={(e) => setQuery(e.target.value)}
@@ -526,83 +601,105 @@ export function BackgroundWorkshop() {
             </button>
           )}
         </label>
-        {online && (
-          <select
-            value={order}
-            aria-label="Сортировка Wallhaven"
-            onChange={(e) => {
-              setOrder(e.target.value);
-              setPage(1);
-            }}
+        {shared && (
+          <button
+            type="button"
+            className="ws-filter"
+            aria-expanded={filters}
+            onClick={() => setFilters(!filters)}
           >
-            <option value="toplist">Популярные</option>
-            <option value="date_added">Новые</option>
-            <option value="random">Случайные</option>
-          </select>
+            <SlidersHorizontal size={15} />
+            {tag !== 'Все'
+              ? tag
+              : source !== 'Все источники'
+                ? source
+                : 'Категории'}
+          </button>
         )}
         <button
           type="button"
           className="ws-shuffle"
-          aria-label="Выбрать случайный фон"
           disabled={cards.length < 2}
+          aria-label="Случайный фон"
           onClick={() => {
             const rest = cards.filter((x) => x !== card);
-            select(rest[Math.floor(Math.random() * rest.length)]);
+            choose(rest[Math.floor(Math.random() * rest.length)]);
           }}
         >
           <Shuffle size={17} />
         </button>
       </div>
-      {cs && (
-        <div className="ws-chips" role="status">
-          {['Все форматы', 'Видео', 'Картинки'].map((k) => (
-            <button
-              type="button"
-              key={k}
-              aria-pressed={kind === k}
-              onClick={() => setKind(k)}
-            >
-              {k}
-            </button>
-          ))}
-          <small>
-            {cards.length} · {status || 'CYBERSHOKE'}
-          </small>
-          {status.startsWith('Не весь') && (
-            <button type="button" onClick={() => setReload((n) => n + 1)}>
-              Повторить
-            </button>
-          )}
-        </div>
-      )}
-      {mode !== 'Мои' && (
-        <div className="ws-chips">
-          {(cs
-            ? ['Все', ...new Set(external.map((c) => c.tag))]
-            : Object.keys(topics)
-          )
-            .filter(
-              (t) =>
-                mode !== 'Живые' ||
-                videos.some((v) => v.tag === t) ||
-                t === 'Все',
-            )
-            .map((t) => (
+      {filters && shared && (
+        <div className="ws-panel">
+          {compact && sorting}
+          <div className="ws-chips">
+            {Object.keys(topics).map((t) => (
               <button
                 type="button"
                 key={t}
-                aria-pressed={t === tag}
+                aria-pressed={tag === t}
                 onClick={() => {
                   setTag(t);
                   setPage(1);
+                  setFilters(false);
                 }}
               >
                 {t}
               </button>
             ))}
+          </div>
+          <div className="ws-bar">
+            <select
+              aria-label="Источник обоев"
+              value={source}
+              onChange={(e) => {
+                setSource(e.target.value);
+                setPage(1);
+              }}
+            >
+              {[
+                'Все источники',
+                'Spoty',
+                'CYBERSHOKE',
+                'Wallhaven',
+                'Wikimedia Commons',
+              ]
+                .filter((x) => mode !== 'Живые' || x !== 'Wallhaven')
+                .filter(
+                  (x) =>
+                    mode !== 'Статичные' ||
+                    !['Spoty', 'Wikimedia Commons'].includes(x),
+                )
+                .map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                setSource('Все источники');
+                setTag('Все');
+                setQuery('');
+                setTerm('');
+                setPage(1);
+                setFilters(false);
+              }}
+            >
+              Сбросить
+            </button>
+          </div>
         </div>
       )}
-      {card && (
+      {compact && opened && card && (
+        <button
+          type="button"
+          className="ws-back"
+          onClick={() => setOpened(false)}
+        >
+          Свернуть просмотр <X size={14} />
+        </button>
+      )}
+      {card && (!compact || opened) && (
         <Preview
           key={card.url}
           card={card}
@@ -621,7 +718,7 @@ export function BackgroundWorkshop() {
           }}
         />
       )}
-      <div className="ws-grid" key={mode + tag + term + order}>
+      <div className="ws-grid" key={mode + tag + term + order + source}>
         {cards.map((c) => {
           const liked = favorites.some((x) => x.url === c.url);
           return (
@@ -629,8 +726,8 @@ export function BackgroundWorkshop() {
               <button
                 type="button"
                 className="ws-pick"
-                aria-pressed={card?.url === c.url}
-                onClick={() => select(c)}
+                aria-pressed={(!compact || opened) && card?.url === c.url}
+                onClick={() => choose(c)}
               >
                 <div>
                   {c.video && c.thumb === c.url ? (
@@ -675,19 +772,21 @@ export function BackgroundWorkshop() {
       </div>
       <div className="ws-foot" role="status">
         {warning ||
-          (cs && status ? ' ' : null) ||
-          (loading
-            ? 'Ищем обои…'
-            : online && (failed || !remote.length)
-              ? 'Wallhaven не вернул обои. Попробуй другой запрос или проверь подключение.'
-              : !cards.length
-                ? mode === 'Мои'
-                  ? 'Здесь появятся сохранённые изображения и видео по ссылкам.'
-                  : mode === 'Избранное'
-                    ? 'Нажми сердечко на понравившемся фоне.'
-                    : 'Нет подходящих фонов.'
-                : '')}
-        {online && !loading && (failed || !remote.length || more) && (
+          (!cards.length
+            ? loading || (cs && status.startsWith('Загружаем'))
+              ? 'Ищем фоны…'
+              : mode === 'Мои'
+                ? 'Здесь появятся сохранённые изображения и видео.'
+                : mode === 'Избранное' && !favorites.length
+                  ? 'Нажми сердечко на понравившемся фоне.'
+                  : 'Нет подходящих фонов. Попробуй другую категорию.'
+            : '')}
+        {cs && status.startsWith('Не весь') && (
+          <button type="button" onClick={() => setReload((n) => n + 1)}>
+            Повторить загрузку CYBERSHOKE
+          </button>
+        )}
+        {online && !loading && (failed || more) && (
           <button
             type="button"
             onClick={() =>
@@ -696,7 +795,7 @@ export function BackgroundWorkshop() {
                 : setPage((n) => n + 1)
             }
           >
-            {failed || !remote.length ? 'Повторить' : 'Показать ещё'}
+            {failed ? 'Повторить загрузку Wallhaven' : 'Показать ещё'}
           </button>
         )}
       </div>

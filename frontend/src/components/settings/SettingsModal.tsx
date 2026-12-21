@@ -35,8 +35,6 @@ import {
   FolderOpen,
   BookmarkPlus,
   Star,
-  ChevronLeft,
-  ChevronRight,
   Smartphone,
 } from 'lucide-react';
 import { api } from '../../api/client';
@@ -196,15 +194,6 @@ export const SettingsModal: React.FC = () => {
   const navStyle = useCustomizationStore((state) => state.navStyle);
   const setNavStyle = useCustomizationStore((state) => state.setNavStyle);
 
-  const bgCatNavRef = useRef<HTMLDivElement | null>(null);
-
-  const scrollCatNav = (direction: 'left' | 'right') => {
-    haptic.selection();
-    if (bgCatNavRef.current) {
-      const scrollAmount = direction === 'left' ? -180 : 180;
-      bgCatNavRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
 
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
@@ -231,9 +220,6 @@ export const SettingsModal: React.FC = () => {
 
   // Background & Wallpaper Subtabs & Search
   const [bgCategory, setBgCategory] = useState<'video' | 'wallpapers' | 'upload' | 'canvas' | 'custom_url' | 'none'>('video');
-  const [wallpaperQuery, setWallpaperQuery] = useState('');
-  const [wallpapers, setWallpapers] = useState<Array<{ id: string; url: string; thumb: string; resolution: string }>>([]);
-  const [isLoadingWallpapers, setIsLoadingWallpapers] = useState(false);
   const [wallhavenApiKey, setWallhavenApiKey] = useState(() => {
     try {
       return localStorage.getItem('wallhaven_api_key') || '';
@@ -241,22 +227,10 @@ export const SettingsModal: React.FC = () => {
       return '';
     }
   });
-  const [showApiKeyInput, setShowApiKeyInput] = useState(false);
   const [isUploadingBg, setIsUploadingBg] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadWallpapers = async (query: string = '') => {
-    setIsLoadingWallpapers(true);
-    try {
-      const res = await api.searchWallpapers(query || 'winter night', 1, 'toplist', wallhavenApiKey || undefined);
-      setWallpapers(res.wallpapers || []);
-    } catch (e) {
-      console.error('Failed to load wallpapers:', e);
-    } finally {
-      setIsLoadingWallpapers(false);
-    }
-  };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -746,72 +720,26 @@ export const SettingsModal: React.FC = () => {
 
               {/* Background Selection Section */}
               <div>
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-400">
                     <Video size={14} style={{ color: 'var(--accent-color, #1DB954)' }} />
                     <span>Фон приложения</span>
                   </div>
-                </div>
-
-                {/* Subcategory Pill Navigation with Carousel Arrows and Mouse Wheel */}
-                <div className="relative flex items-center mb-4">
-                  <button
-                    type="button"
-                    onClick={() => scrollCatNav('left')}
-                    aria-label="Прокрутить влево"
-                    className="absolute -left-2 z-10 w-7 h-7 rounded-full bg-black/85 hover:bg-black border border-white/20 text-white flex items-center justify-center shadow-lg transition active:scale-90"
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-
-                  <div
-                    ref={bgCatNavRef}
-                    onWheel={(e) => {
-                      if (bgCatNavRef.current) {
-                        bgCatNavRef.current.scrollLeft += e.deltaY;
-                      }
-                    }}
-                    className="flex items-center gap-1.5 p-1 px-7 bg-white/5 rounded-xl border border-white/10 overflow-x-auto no-scrollbar scroll-smooth touch-pan-x overscroll-contain w-full"
-                  >
-                    {[
-                      { id: 'video', label: 'Мастерская' },
-                      { id: 'wallpapers', label: 'Wallhaven' },
-                      { id: 'upload', label: 'Загрузить файл' },
-                      { id: 'canvas', label: 'Canvas' },
-                      { id: 'custom_url', label: 'Ссылка' },
-                      { id: 'none', label: 'Без фона' },
-                    ].map((cat) => (
-                      <button
-                        key={cat.id}
-                        onClick={(e) => {
-                          haptic.selection();
-                          e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-                          if (cat.id === 'none') {
-                            setBgType('none');
-                          } else if (cat.id === 'wallpapers') {
-                            if (wallpapers.length === 0) loadWallpapers('winter night');
-                          }
-                          setBgCategory(cat.id as any);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition active:scale-95 ${
-                          bgCategory === cat.id
-                            ? 'bg-[var(--accent-color,#1DB954)] text-black shadow font-bold'
-                            : 'text-zinc-300 hover:text-white hover:bg-white/5'
-                        }`}
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
+                  <div className="ws-actions">
+                    {bgCategory !== 'video' && <button type="button" onClick={()=>setBgCategory('video')}>← Каталог</button>}
+                    <select aria-label="Действия с фоном" data-default={bgCategory==='video'?'yes':undefined} value={bgCategory} onChange={e=>{
+                      const next=e.target.value as typeof bgCategory;
+                      if(next==='none') setBgType('none');
+                      setBgCategory(next);
+                    }}>
+                      <option value="video">{bgCategory==='video'?'Ещё':'Каталог'}</option>
+                      <option value="upload">Загрузить файл</option>
+                      <option value="custom_url">Ссылка и Steam</option>
+                      <option value="canvas">Canvas</option>
+                      <option value="wallpapers">Ключ Wallhaven</option>
+                      <option value="none">Без фона</option>
+                    </select>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => scrollCatNav('right')}
-                    aria-label="Прокрутить вправо"
-                    className="absolute -right-2 z-10 w-7 h-7 rounded-full bg-black/85 hover:bg-black border border-white/20 text-white flex items-center justify-center shadow-lg transition active:scale-90"
-                  >
-                    <ChevronRight size={16} />
-                  </button>
                 </div>
 
                 {/* ── 0. NONE (Default Dark Spotify Background) ── */}
@@ -851,136 +779,13 @@ export const SettingsModal: React.FC = () => {
                   </div>
                 )}
 
-                {bgCategory === 'video' && <BackgroundWorkshop />}
-
-                {/* ── 2. 4K WALLHAVEN WALLPAPERS CATALOG ── */}
-                {bgCategory === 'wallpapers' && (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1">
-                        <input
-                          type="text"
-                          value={wallpaperQuery}
-                          onChange={(e) => setWallpaperQuery(e.target.value)}
-                          onKeyDown={(e) => e.key === 'Enter' && loadWallpapers(wallpaperQuery)}
-                          placeholder="Поиск 4K обоев (зима, киберпанк, аниме...)"
-                          className="w-full bg-black/40 border border-white/20 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[var(--accent-color,#1DB954)]"
-                        />
-                        <Search size={14} className="absolute left-3 top-2.5 text-zinc-400" />
-                      </div>
-                      <button
-                        onClick={() => {
-                          haptic.selection();
-                          loadWallpapers(wallpaperQuery);
-                        }}
-                        disabled={isLoadingWallpapers}
-                        className="px-3.5 py-2 rounded-xl bg-[var(--accent-color,#1DB954)] text-black font-bold text-xs hover:brightness-110 transition active:scale-95 disabled:opacity-50"
-                      >
-                        {isLoadingWallpapers ? <Loader2 size={14} className="animate-spin" /> : 'Найти'}
-                      </button>
-                    </div>
-
-                    {/* Quick Tag Chips */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                      {[
-                        { label: '🔥 Топ 4K', q: '' },
-                        { label: '❄️ Зимняя ночь', q: 'winter night snow' },
-                        { label: '🏙️ Киберпанк', q: 'cyberpunk neon' },
-                        { label: '🌸 Аниме', q: 'anime aesthetic' },
-                        { label: '🌌 Космос', q: 'space galaxy stars' },
-                        { label: '🏎️ Авто', q: 'supercar drift' },
-                        { label: '🌿 Природа', q: 'landscape nature' },
-                        { label: '☕ Lo-Fi', q: 'lo-fi chill' },
-                        { label: '🎧 Музыка', q: 'music synthwave' },
-                      ].map((tag) => (
-                        <button
-                          key={tag.label}
-                          onClick={() => {
-                            haptic.selection();
-                            setWallpaperQuery(tag.q);
-                            loadWallpapers(tag.q);
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] text-zinc-300 hover:text-white whitespace-nowrap transition active:scale-95 border border-white/10"
-                        >
-                          {tag.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Wallpapers Grid */}
-                    {isLoadingWallpapers ? (
-                      <div className="py-12 flex flex-col items-center justify-center gap-2 text-zinc-400">
-                        <Loader2 size={24} className="animate-spin text-[var(--accent-color,#1DB954)]" />
-                        <span className="text-xs">Загрузка 4K каталога...</span>
-                      </div>
-                    ) : wallpapers.length > 0 ? (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[360px] overflow-y-auto pr-1">
-                        {wallpapers.map((w) => {
-                          const isSelected = bgType === 'custom_url' && customBgUrl === w.url;
-                          return (
-                            <button
-                              key={w.id}
-                              onClick={() => {
-                                haptic.notification('success');
-                                setCustomBgUrl(w.url);
-                                setBgType('custom_url');
-                              }}
-                              className={`relative rounded-xl overflow-hidden border aspect-video text-left group transition active:scale-95 ${
-                                isSelected
-                                  ? 'border-[var(--accent-color,#1DB954)] ring-2 ring-[var(--accent-color,#1DB954)]/40 shadow-lg'
-                                  : 'border-white/10 hover:border-white/30'
-                              }`}
-                            >
-                              <img
-                                src={w.thumb}
-                                alt="wallpaper"
-                                loading="lazy"
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              />
-                              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                              <div className="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-sm text-[9px] font-mono text-white/90">
-                                {w.resolution}
-                              </div>
-                              {isSelected && (
-                                <div className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[var(--accent-color,#1DB954)] flex items-center justify-center text-black shadow">
-                                  <Check size={12} strokeWidth={3} />
-                                </div>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="py-8 text-center text-xs text-zinc-400">
-                        Обои не найдены. Попробуйте другой запрос или выберите тег сверху.
-                      </div>
-                    )}
-
-                    {/* API Key Toggle for Wallhaven */}
-                    <div className="pt-1">
-                      <button
-                        onClick={() => setShowApiKeyInput((prev) => !prev)}
-                        className="text-[11px] text-zinc-400 hover:text-white flex items-center gap-1.5 transition"
-                      >
-                        <Key size={12} />
-                        <span>{showApiKeyInput ? 'Скрыть настройки ключа' : 'Ввести свой ключ Wallhaven API (необязательно)'}</span>
-                      </button>
-                      {showApiKeyInput && (
-                        <div className="mt-2 p-2.5 rounded-xl bg-black/40 border border-white/10 flex items-center gap-2">
-                          <input
-                            type="password"
-                            placeholder="Ваш Wallhaven API ключ..."
-                            value={wallhavenApiKey}
-                            onChange={(e) => handleSaveApiKey(e.target.value)}
-                            className="flex-1 bg-transparent text-xs text-white placeholder-zinc-500 focus:outline-none"
-                          />
-                          <span className="text-[10px] text-zinc-400">Сохранено</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
+                {bgCategory === 'video' && <BackgroundWorkshop apiKey={wallhavenApiKey} />}
+                {bgCategory === 'wallpapers' && <div className="space-y-3">
+                  <label className="text-sm">Личный ключ Wallhaven (необязательно)
+                    <input type="password" autoComplete="off" placeholder="Ключ API" className="mt-2 block w-full rounded-lg bg-black/30 p-3" value={wallhavenApiKey} onChange={e=>handleSaveApiKey(e.target.value)}/>
+                  </label>
+                  <p className="text-xs text-zinc-400">Ключ сохраняется на этом устройстве.</p>
+                </div>}
                 {/* ── 3. UPLOAD FROM PC / STEAM WALLPAPER ENGINE ── */}
                 {bgCategory === 'upload' && (
                   <div className="space-y-3">

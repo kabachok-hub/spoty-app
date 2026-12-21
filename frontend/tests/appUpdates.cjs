@@ -10,11 +10,25 @@ for(const url of ['https://evil.test/Spoty-Setup.exe','http://github.com/kabacho
  const bad=JSON.parse(JSON.stringify(latest));bad.assets[0].browser_download_url=url;assert.equal(core.selectRelease([bad],'0.2.4',false),null,url);
 }
 (async()=>{
- let state,calls=[],opened=[],fail=false,native=true,resolve;
- const store=load('src/platform/appUpdates.ts',{'zustand':{create:init=>{let value;const set=patch=>Object.assign(value,patch);value=init(set,()=>value);if(value.check)state=value;return{getState:()=>value,setState:set};}},'./nativeBridge':{isNativeAndroid:()=>false,isNativeClient:()=>native,nativeCall:async(...args)=>{opened.push(args);return{phase:'downloaded',progress:100}}},'./releases':core},{fetch:async(url,options)=>{calls.push(options);if(fail)throw Error('offline');return{ok:true,text:async()=>JSON.stringify([older])};}});
+ let state,calls=[],opened=[],fail=false,native=true,resolve,blocked=false;
+ const store=load('src/platform/appUpdates.ts',{'zustand':{create:init=>{let value;const set=patch=>{if(value.check)Object.assign(value,patch);else value={...value,...patch};};value=init(set,()=>value);if(value.check)state=value;return{getState:()=>value,setState:set};}},'./nativeBridge':{isNativeAndroid:()=>false,isNativeClient:()=>native,nativeCall:async(...args)=>{opened.push(args);
+ if(blocked && args[0]==='updateInstall') throw Error('launch failure');
+ if(blocked && args[0]==='updateStatus') return {phase:'error',progress:100,launchFailed:true};
+ return{phase:'downloaded',progress:100}}},'./releases':core},{window:{SpotyDesktop:{}},fetch:async(url,options)=>{calls.push(options);if(fail)throw Error('offline');return{ok:true,text:async()=>JSON.stringify([older])};}});
  await state.check();assert.equal(state.release.version,'0.2.5');assert.equal(calls[0].credentials,'omit');assert.equal(calls[0].referrerPolicy,'no-referrer');assert.equal(Object.keys(calls[0].headers).length,1);
  await state.check();assert.equal(calls.length,1);await state.check(true);assert.equal(calls.length,2);
  await store.openAppUpdate();assert.equal(opened[0][0],'updateStart');assert.equal(opened[0][1].version,'0.2.5');assert.equal(store.useUpdateTransfer.getState().phase,'downloaded');await store.openAppUpdate();assert.equal(opened.at(-1)[0],'updateInstall');
+ blocked=true;
+ await store.openAppUpdate();
+ assert.equal(store.useUpdateTransfer.getState().launchFailed,true);
+ assert.equal(opened.at(-1)[0],'updateStatus');
+ await store.revealAppUpdate();
+ assert.equal(opened.at(-1)[0],'updateReveal');
+ blocked=false;
+ await store.openAppUpdate();
+ assert.equal(opened.at(-1)[0],'updateInstall');
+ assert.equal(opened.filter(([action])=>action==='updateStart').length,1);
+ assert.equal(store.useUpdateTransfer.getState().launchFailed,false);
  fail=true;await state.check(true);assert.equal(state.status,'error');assert.equal(state.release.version,'0.2.5');native=false;await state.check(true);assert.equal(calls.length,3);
  console.log('App updates passed: semantic versions, platform assets, trusted URLs, drafts, credential-free requests, throttling, retry and native download and explicit installation.');
 })().catch(e=>{console.error(e);process.exitCode=1});

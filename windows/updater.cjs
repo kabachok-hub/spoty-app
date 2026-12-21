@@ -47,6 +47,21 @@ function createUpdater({ directory, version, fetch, launch, quit }) {
       const digest = asset.digest.slice(7);
       await fs.promises.mkdir(directory, { recursive: true });
       const file = path.join(directory, `Spoty-${v}.exe`);
+      // Reuse a prior download only after checking against fresh release metadata.
+      const candidate = { file, size: asset.size, digest };
+      try {
+        const stat = await fs.promises.lstat(file);
+        if (stat.isFile() && stat.size === asset.size) {
+          const identity = await verifyInstaller(candidate);
+          if (sameFile(identity, fs.lstatSync(file, { bigint: true }))) {
+            verified = candidate;
+            state = { phase: 'downloaded', progress: 100 };
+            return;
+          }
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT' && error.message !== 'Update not verified') throw error;
+      }
       const part = `${file}.${crypto.randomUUID()}.part`;
       const out = await fs.promises.open(part, 'wx');
       ownedPart = part;
@@ -86,15 +101,25 @@ function createUpdater({ directory, version, fetch, launch, quit }) {
       void download(v);
       return status();
     },
+    async reveal(show) {
+      const current = verified;
+      if (!current || !['downloaded', 'error'].includes(state.phase)) throw Error('Update not verified');
+      const identity = await verifyInstaller(current);
+      if (current !== verified || !sameFile(identity, fs.lstatSync(current.file, { bigint: true }))) {
+        throw Error('Update not verified');
+      }
+      show(current.file);
+      return status();
+    },
     async install() {
-      if (state.phase !== 'downloaded' || !verified) throw Error('Update not verified');
+      if (!['downloaded', 'error'].includes(state.phase) || !verified) throw Error('Update not verified');
       const installer = verified;
       verified = null;
       state = { phase: 'installing', progress: 100 };
       try {
         const identity = await verifyInstaller(installer);
         // Bind verification to the file still at the launch path, without yielding between this check and launch.
-        if (!sameFile(identity, fs.statSync(installer.file, { bigint: true }))) throw Error('Update not verified');
+        if (!sameFile(identity, fs.lstatSync(installer.file, { bigint: true }))) throw Error('Update not verified');
       } catch {
         state = { phase: 'error', progress: 0 };
         throw Error('Update not verified');
@@ -104,7 +129,8 @@ function createUpdater({ directory, version, fetch, launch, quit }) {
         if (error) throw Error();
         quit();
       } catch {
-        state = { phase: 'error', progress: 0 };
+        verified = installer;
+        state = { phase: 'error', progress: 100, launchFailed: true };
         throw Error('Installer failed');
       }
       return status();
@@ -118,10 +144,19 @@ function launchInstaller(file, spawn) {
     const child = spawn(file, ['/S', '--updated', '--force-run'], {
       cwd: path.dirname(file), detached: true, stdio: 'ignore', windowsHide: true,
     });
-    child.once('error', reject);
+    // A successful spawn alone doesn't mean NSIS accepted the update.
+    let timer;
+    function failed(error) {
+      clearTimeout(timer);
+      reject(error);
+    }
+    child.once('error', failed);
+    child.once('exit', code => {
+      if (code !== 0) failed(Error('Installer exited before handoff'));
+    });
     child.once('spawn', () => {
       child.unref();
-      resolve('');
+      timer = setTimeout(() => resolve(''), 650);
     });
   });
 }

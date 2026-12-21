@@ -145,8 +145,8 @@ test('installer path must still identify the checked file at launch time', async
   const f = fixture(t);
   f.updater.start(version);
   await settled(f.updater);
-  const stat = fs.statSync;
-  t.mock.method(fs, 'statSync', (file, options) => {
+  const stat = fs.lstatSync;
+  t.mock.method(fs, 'lstatSync', (file, options) => {
     const current = stat(file, options);
     return file === f.file && options?.bigint ? { ...current, ino: current.ino + 1n } : current;
   });
@@ -185,4 +185,41 @@ for (const opened of [true, false]) test('NSIS handoff ' + (opened ? 'starts bef
     assert.equal(f.quits, 0);
     assert.equal(f.updater.status().phase, 'error');
   }
+});
+
+test('launch failure keeps verified file for reveal and retry without download', async t => {
+  let tries = 0;
+  const f = fixture(t, { launch: () => ++tries === 1 ? 'blocked' : '' });
+  f.updater.start(version);
+  await settled(f.updater);
+  await assert.rejects(f.updater.install());
+  assert.equal(f.updater.status().launchFailed, true);
+  let shown;
+  await f.updater.reveal(file => { shown = file; });
+  assert.equal(shown, f.file);
+  await f.updater.install();
+  assert.equal(f.quits, 1);
+  assert.equal(f.calls.length, 2);
+});
+
+test('reuse verified download but never reveal a changed file', async t => {
+  const f = fixture(t);
+  f.updater.start(version);
+  await settled(f.updater);
+  f.updater.start(version);
+  await settled(f.updater);
+  assert.equal(f.calls.length, 3);
+  fs.writeFileSync(f.file, 'changed');
+  await assert.rejects(f.updater.reveal(() => assert.fail('invalid file shown')), /not verified/);
+  await assert.rejects(f.updater.install(), /not verified/);
+  assert.equal(f.quits, 0);
+});
+
+test('early installer failure does not close Spoty', async () => {
+  const child = new (require('node:events').EventEmitter)();
+  child.unref = () => {};
+  const result = require('../updater.cjs').launchInstaller('test.exe', () => child);
+  child.emit('spawn');
+  child.emit('exit', 1);
+  await assert.rejects(result, /before handoff/);
 });
