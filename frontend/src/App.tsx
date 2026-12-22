@@ -86,7 +86,7 @@ export const App: React.FC = () => {
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const playbackError = usePlayerStore(s => s.playbackError);
   const playbackNotice = usePlayerStore(s => s.playbackNotice);
-  useEffect(()=>{if(!playbackNotice)return;const timer=setTimeout(()=>usePlayerStore.setState({playbackNotice:null}),7000);return()=>clearTimeout(timer);},[playbackNotice]);
+  useEffect(()=>{if(!playbackNotice || playbackNotice.startsWith('Загрузка трека ·') || playbackNotice==='Подготавливаем трек…')return;const timer=setTimeout(()=>usePlayerStore.setState({playbackNotice:null}),7000);return()=>clearTimeout(timer);},[playbackNotice]);
   const isFullscreen = usePlayerStore((state) => state.isFullscreen);
   const isQueueOpen = usePlayerStore((state) => state.isQueueOpen);
   const setQueueOpen = usePlayerStore((state) => state.setQueueOpen);

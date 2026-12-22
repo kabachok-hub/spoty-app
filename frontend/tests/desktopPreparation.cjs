@@ -1,0 +1,24 @@
+const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict"), ts = require("typescript");
+const ctx = {exports:{}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/hooks/desktopPreparation.ts","utf8"),
+  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,ctx);
+const {beginPreparation:begin,canAdoptPreparation:adopt}=ctx.exports;
+const url="spoty://app/local-audio?track_id=1&standby=1";
+const deck={src:"",readyState:0,networkState:2,error:null};
+assert(begin(deck,url,0));
+deck.src=url;
+assert(!begin(deck,url,500));
+assert(adopt(deck,url,1000));
+assert(!adopt(deck,url+"2",1000));
+assert(!adopt(deck,url,16000));
+deck.networkState=3;
+assert(!adopt(deck,url,1200));
+deck.error={code:2};
+assert(!adopt(deck,url,3000));
+assert(!begin(deck,url,5000));
+assert(begin(deck,url,20000));
+assert(!begin(deck,url,40000));
+deck.error=null;deck.readyState=4;deck.networkState=1;
+assert(adopt(deck,url,60000));
+assert(begin(deck,url+"2",61000));
+console.log("Desktop preparation checks passed");

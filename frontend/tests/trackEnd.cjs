@@ -49,7 +49,9 @@ const modules={
  './playbackDiagnostics':{tracePlayback(){},playbackFailure:()=>({code:'source',message:'Полная запись недоступна'})},
  './telegramAudioBuffer':{bufferedTelegramSource:id=>id!=='1'?source(id):undefined,warmTelegramQueue:async(queue,index)=>{warmed.push({queue,index});},clearTelegramAudioBuffer(){},invalidateTelegramRecording(){}},
 };
-const context={exports:{},require:n=>modules[n]||{},document,navigator:{userAgent:telegram?'Telegram Android':'Browser'},window:{location:{origin:'https://audio.test',search:''},addEventListener:(n,f)=>listen('window:'+n,f),removeEventListener:(n,f)=>unlisten('window:'+n,f),setTimeout},console,setTimeout,clearTimeout,setInterval,clearInterval,URL,WeakMap,DOMException};
+const context={AbortController,exports:{},require:n=>modules[n]||{},document,navigator:{userAgent:telegram?'Telegram Android':'Browser'},window:{location:{origin:'https://audio.test',search:''},addEventListener:(n,f)=>listen('window:'+n,f),removeEventListener:(n,f)=>unlisten('window:'+n,f),setTimeout},console,setTimeout,clearTimeout,setInterval,clearInterval,URL,WeakMap,DOMException};
+const desktop = process.argv.includes('--disk');
+if (desktop) context.window.SpotyDesktop = {};
 vm.createContext(context);
 vm.runInContext(ts.transpileModule(fs.readFileSync('src/hooks/useAudioPlayer.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);
 function render(){effectIndex=0;refIndex=0;context.exports.useAudioPlayer();const tasks=pending;pending=[];tasks.forEach(fn=>fn());}
@@ -58,6 +60,14 @@ const flush=()=>new Promise(setImmediate);
  if(offline)context.exports.registerOfflineResolver(id=>Promise.resolve('blob:prepared-'+id));
  render();await flush();await flush();
  let audio=context.exports.getActiveAudio();
+ if (desktop) {
+  const spare=context.exports.getStandbyAudio();
+  assert.equal(spare.loads,0);
+  audio.currentTime=1;audio.emit('timeupdate');await flush();assert.equal(spare.loads,0);
+  audio.currentTime=3;audio.emit('timeupdate');await flush();assert.equal(spare.loads,1);
+  audio.emit('timeupdate');await flush();assert.equal(spare.loads,1);
+  assert.equal(spare.src,source('2'));
+ }
  assert.equal(state.currentTrack.id,'1');assert.equal(audio.paused,false);
  if(process.argv.includes('--normalization')) {
   change({volume:.1});await flush();

@@ -1,3 +1,4 @@
+import { TrackCover } from './TrackCover';
 import { heartFeedback } from '../../platform/heartFeedback';
 import { ArtistNames } from '../player/ArtistNames';
 import { trackShareUrl } from '../../platform/publicSite';
@@ -34,8 +35,8 @@ export const TrackRow: React.FC<TrackRowProps> = ({
   mixContext,
 }) => {
   const openArtist = useNavigationStore((state) => state.openArtist);
-  const currentTrack = usePlayerStore((state) => state.currentTrack);
-  const isPlaying = usePlayerStore((state) => state.isPlaying);
+  const isCurrent = usePlayerStore((state) => state.currentTrack?.id === track.id);
+  const isPlaying = usePlayerStore((state) => state.currentTrack?.id === track.id && state.isPlaying);
   const playTrack = usePlayerStore((state) => state.playTrack);
   const togglePlay = usePlayerStore((state) => state.togglePlay);
   const playNext = usePlayerStore((state) => state.playNext);
@@ -49,7 +50,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
   const [showMenu, setShowMenu] = useState(false);
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
 
-  const isCurrent = currentTrack?.id === track.id;
+
 
   const handlePlayClick = () => {
     haptic.impact('light');
@@ -122,12 +123,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
         )}
 
         <div className="relative w-11 h-11 flex-shrink-0 rounded-md overflow-hidden bg-[#282828]">
-          <img
-            src={track.cover_url || '/placeholder.png'}
-            alt={track.title}
-            className="w-full h-full object-cover"
-            loading="lazy"
-          />
+          <TrackCover src={track.cover_url} title={track.title} first={(index ?? 0) < 8} />
           <div
             className={`absolute inset-0 bg-black/40 flex items-center justify-center transition-opacity ${
               isCurrent ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'

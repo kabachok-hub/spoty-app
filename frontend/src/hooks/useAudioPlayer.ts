@@ -1,7 +1,8 @@
+import { beginPreparation, canAdoptPreparation } from './desktopPreparation';
 import { createPlaybackRecovery } from './playbackRecovery';
 import { sampleListening, interruptListening, finishListening } from './listeningFeedback';
 import { useEffect, useRef } from 'react';
-import { usePlayerStore } from '../store/playerStore';
+import { usePlayerStore, previewShuffle } from '../store/playerStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { api } from '../api/client';
 import { Track } from '../api/types';
@@ -337,8 +338,18 @@ function setStandbyTrackId(id: string | null) {
   else currentLoadedTrackIdA = id;
 }
 
+function desktopSuccessor(state: ReturnType<typeof usePlayerStore.getState>) {
+  if (state.repeatMode === 'one') return;
+  const next = state.queue[state.queueIndex + 1];
+  if (next?.queued_next) return next;
+  if (state.isShuffle) return previewShuffle(state);
+  return next ?? (state.repeatMode === 'all' ? state.queue[0] : undefined);
+}
+
 function preparedStreamUrl(track: Track): string {
-  return api.getStreamUrl(track.id, `${track.artist_name} - ${track.title}`, track.duration);
+  const url = api.getStreamUrl(track.id, `${track.artist_name} - ${track.title}`, track.duration);
+  if (window.SpotyDesktop && url.startsWith('spoty:')) return url + '&standby=1';
+  return url;
 }
 
 function matchesStream(audio: HTMLAudioElement, url: string): boolean {
@@ -347,6 +358,13 @@ function matchesStream(audio: HTMLAudioElement, url: string): boolean {
 
 export function primeStandbyDeck(nextTrack: Track | null) {
   if (!nextTrack || !nextTrack.id) return;
+  if (typeof window !== 'undefined' && window.SpotyDesktop) {
+    const state = usePlayerStore.getState();
+    const connection = (navigator as any).connection;
+    if (!state.isPlaying || desktopSuccessor(state)?.id !== nextTrack.id || nextTrack.id === state.currentTrack?.id ||
+        connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '') ||
+        (getActiveAudio()?.currentTime || 0) < 2) return;
+  }
   const standby = getStandbyAudio();
   if (!standby) return;
   if (fadeOutgoing && standby === (fadeOutgoing === 'A' ? deckA : deckB)) return;
@@ -362,7 +380,9 @@ export function primeStandbyDeck(nextTrack: Track | null) {
   const nextQuery = `${nextTrack.artist_name} - ${nextTrack.title}`;
   const streamUrl = preparedStreamUrl(nextTrack);
 
-  if (getStandbyTrackId() === nextTrack.id && matchesStream(standby, streamUrl)) {
+  if (window.SpotyDesktop && streamUrl.startsWith('spoty:')) {
+    if (!beginPreparation(standby, streamUrl, performance.now())) return;
+  } else if (getStandbyTrackId() === nextTrack.id && matchesStream(standby, streamUrl)) {
     return; // Already primed!
   }
 
@@ -383,6 +403,19 @@ export async function preloadTrackBlob(_track: Track | null) {
  */
 async function playWithDeadline(audio: HTMLAudioElement): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let poll: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
+  const started = Date.now();
+  const source = audio.src;
+  const intent = usePlayerStore.getState().playbackIntent;
+  let notice: string | null = null;
+  let budget = 45000;
+  let dismissed = false;
+  const clearNotice = () => {
+    if (notice && usePlayerStore.getState().playbackNotice === notice)
+      usePlayerStore.setState({ playbackNotice: null });
+    notice = null;
+  };
   let onError: () => void = () => {};
   try {
     await Promise.race([
@@ -390,11 +423,39 @@ async function playWithDeadline(audio: HTMLAudioElement): Promise<void> {
       new Promise<never>((_, reject) => {
         onError = () => reject(new DOMException('Audio stream failed to load', 'NotSupportedError'));
         audio.addEventListener('error', onError, { once: true });
-        timer = setTimeout(() => reject(new DOMException('Audio playback start timed out', 'TimeoutError')), 45000);
+        const arm = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => reject(new DOMException('Audio playback start timed out', 'TimeoutError')),
+            Math.max(0, started + budget - Date.now()));
+        };
+        arm();
+        const checkLoad = async () => {
+          if (controller.signal.aborted || audio.src !== source) return;
+          const jobs = await api.playbackLoad(controller.signal).catch(() => 0);
+          if (controller.signal.aborted || audio.src !== source) return;
+          if (jobs > 1) {
+            budget = Math.max(budget, Math.min(210000, 45000 + (jobs - 1) * 16000));
+            arm();
+          }
+          const state = usePlayerStore.getState();
+          if (notice && state.playbackNotice !== notice) dismissed = true;
+          if (!dismissed && state.playbackIntent === intent && state.isPlaying && (!state.playbackNotice || state.playbackNotice === notice)) {
+            if (jobs > 1 || (jobs === 1 && budget > 45000)) {
+              notice = jobs > 1 ? `Загрузка трека · в работе и в очереди — ${jobs}` : 'Подготавливаем трек…';
+              usePlayerStore.setState({ playbackNotice: notice });
+            } else clearNotice();
+          }
+          poll = setTimeout(checkLoad, 5000);
+        };
+        if (typeof api.playbackLoad === 'function' && /\/(stream|local-audio)\?/.test(source))
+          poll = setTimeout(checkLoad, 3500);
       }),
     ]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    controller.abort();
+    clearTimeout(poll);
+    clearNotice();
     audio.removeEventListener('error', onError);
   }
 }
@@ -434,7 +495,7 @@ export async function playNextTrackSync(_ignored?: HTMLAudioElement | null) {
   if (queue[queueIndex + 1]?.queued_next) {
     nextIdx = queueIndex + 1;
   } else if (isShuffle) {
-    nextIdx = Math.floor(Math.random() * queue.length);
+    nextIdx = window.SpotyDesktop ? queue.indexOf(previewShuffle(state)) : Math.floor(Math.random() * queue.length);
     if (queue.length > 1 && nextIdx === queueIndex) {
       nextIdx = (nextIdx + 1) % queue.length;
     }
@@ -673,6 +734,8 @@ export function useAudioPlayer(enabled = true) {
   const playToken = usePlayerStore((state) => state.playToken);
   const queue = usePlayerStore((state) => state.queue);
   const queueIndex = usePlayerStore((state) => state.queueIndex);
+  const shuffle = usePlayerStore(state => state.isShuffle);
+  const repeat = usePlayerStore(state => state.repeatMode);
 
   const normalizeAudio = useSettingsStore(state => state.normalizeAudio);
   const crossfadeSeconds = useSettingsStore(state => state.crossfadeSeconds);
@@ -701,7 +764,7 @@ export function useAudioPlayer(enabled = true) {
     clearStall();
     interruptListening('error');
     const failure=playbackFailure(error,audio);
-    if (/[?&]early=true(?:&|$)/.test(audio.currentSrc || audio.src)) {
+    if (window.SpotyDesktop || /[?&]early=true(?:&|$)/.test(audio.currentSrc || audio.src)) {
       failedEarlyIntent.current = state.playbackIntent;
     }
     tracePlayback('failure',audio,state.currentTrack?.id,failure.code,audioContext?.state);
@@ -763,7 +826,7 @@ export function useAudioPlayer(enabled = true) {
             hasPreloadedNextForCurrentRef.current = curId;
             const state = usePlayerStore.getState();
             const nextIdx = state.queueIndex + 1 < state.queue.length ? state.queueIndex + 1 : 0;
-            const nextTr = state.queue[nextIdx];
+            const nextTr = window.SpotyDesktop ? desktopSuccessor(state) : state.queue[nextIdx];
             if (nextTr && nextTr.id !== curId) {
               primeStandbyDeck(nextTr);
               api.preloadTrack(nextTr.id, `${nextTr.artist_name} - ${nextTr.title}`, nextTr.duration).catch(() => {});
@@ -1056,13 +1119,14 @@ export function useAudioPlayer(enabled = true) {
 
 
 
-    const streamUrl = api.getStreamUrl(
+    let streamUrl = api.getStreamUrl(
       currentTrack.id,
       `${currentTrack.artist_name} - ${currentTrack.title}`,
       currentTrack.duration,
       undefined,
       !isTelegramEnv() && failedEarlyIntent.current !== usePlayerStore.getState().playbackIntent
     );
+    if (window.SpotyDesktop && failedEarlyIntent.current === usePlayerStore.getState().playbackIntent) streamUrl += '&retry=1';
     const storedSource = offlineResolver?.(currentTrack.id)?.catch(() => undefined);
     const cachedStandby = getStandbyAudio();
     const offlinePrepared = !isTelegramEnv() && getStandbyTrackId() === currentTrack.id && cachedStandby?.src.startsWith('blob:') && cachedStandby.readyState >= 1;
@@ -1092,10 +1156,12 @@ export function useAudioPlayer(enabled = true) {
       return;
     }
     const standby = getStandbyAudio();
-    // The standby deck uses the regular stream. Early streaming is only needed
-    // when a prepared copy of the current recording is unavailable.
-    const reuse = !isTelegramEnv() && getStandbyTrackId() === currentTrack.id && standby && standby.readyState >= 1
-      && (offlinePrepared || matchesStream(standby, preparedStreamUrl(currentTrack)) || matchesStream(standby, streamUrl));
+    const preparedUrl = preparedStreamUrl(currentTrack);
+    const reuse = !isTelegramEnv() && getStandbyTrackId() === currentTrack.id && standby && (
+      offlinePrepared || (window.SpotyDesktop && preparedUrl.startsWith('spoty:')
+        ? !streamUrl.includes('&retry=1') && canAdoptPreparation(standby, preparedUrl, performance.now())
+        : standby.readyState >= 1 && (matchesStream(standby, preparedUrl) || matchesStream(standby, streamUrl)))
+    );
     if (reuse && standby) {
       const previous = active;
       activeDeck = activeDeck === 'A' ? 'B' : 'A'; active = standby;
@@ -1144,9 +1210,36 @@ export function useAudioPlayer(enabled = true) {
     isInitialMountRef.current = false;
   }, [currentTrack?.id, playToken]);
 
+  // Wait until the active deck has audio before spending bandwidth on one successor.
+  useEffect(() => {
+    if (!enabled || !window.SpotyDesktop) return;
+    const standby = getStandbyAudio();
+    const planned = currentTrack && isPlaying ? desktopSuccessor(usePlayerStore.getState()) : null;
+    if (standby && !fadeOutgoing && !isSwitchingDeck && getStandbyTrackId() &&
+        getStandbyTrackId() !== planned?.id && standby.src.startsWith('spoty:')) {
+      setStandbyTrackId(null);
+      standby.removeAttribute('src');
+      standby.load();
+    }
+    if (!planned || !currentTrack || !isPlaying) return;
+    const active = getActiveAudio();
+    if (!active) return;
+    const prepare = () => {
+      if (active !== getActiveAudio() || active.currentTime < 2 || active.readyState < 3 || active.paused) return;
+      active.removeEventListener('timeupdate', prepare);
+      const state = usePlayerStore.getState();
+      const next = desktopSuccessor(state);
+      if (next) primeStandbyDeck(next);
+    };
+    active.addEventListener('timeupdate', prepare);
+    prepare();
+    return () => active.removeEventListener('timeupdate', prepare);
+  }, [enabled, isPlaying, queue, queueIndex, currentTrack?.id, playToken, shuffle, repeat]);
+
   // Queue edits update only upcoming preparation, never the active media source.
   useEffect(() => {
     if (!enabled || !currentTrack) return;
+    if (window.SpotyDesktop) return;
     if (isTelegramEnv()) {
       void warmTelegramQueue(queue, queueIndex);
     } else {

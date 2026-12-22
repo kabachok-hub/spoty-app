@@ -60,6 +60,7 @@ import {
 import { useUserStore } from '../../store/userStore';
 import { useTelegram } from '../../hooks/useTelegram';
 import { EqualizerModal } from './EqualizerModal';
+import { AudioCacheSettings } from './AudioCacheSettings';
 import { PerformanceSettings } from './PerformanceSettings';
 import { extractYouTubeId } from '../layout/LiveBackground';
 
@@ -523,7 +524,7 @@ export const SettingsModal: React.FC = () => {
     { id: 'mixes' as SettingsTab, label: 'Рекомендации', icon: Radio, description: 'Характер миксов и музыкальные предпочтения', tags: 'новые песни разнообразие исполнители артисты' },
     { id: 'library' as SettingsTab, label: 'Медиатека', icon: Library, description: 'Перенос музыки, поиск и лента', tags: 'импорт spotify яндекс soundcloud' },
     { id: 'devices' as SettingsTab, label: 'Устройства', icon: MonitorSmartphone, description: 'Устройства и синхронизация', tags: 'телефон компьютер вход' },
-    { id: 'performance' as SettingsTab, label: 'Быстродействие', icon: Gauge, description: 'Качество эффектов и экономия энергии', tags: 'производительность нагрузка экономный анимации' },
+    { id: 'performance' as SettingsTab, label: 'Быстродействие', icon: Gauge, description: 'Качество эффектов и экономия энергии', tags: 'производительность нагрузка экономный анимации кэш кеш загрузка диск' },
   ];
   const results = tabsConfig.filter(t => search.split(/\s+/).every(word =>
     [t.label,t.description,t.tags].join(' ').toLowerCase().replace(/ё/g, 'е').includes(word)));
@@ -598,7 +599,7 @@ export const SettingsModal: React.FC = () => {
           </div>
           {(activeTab === 'general' || activeTab === 'mixes' || activeTab === 'library') && <GeneralSettings section={activeTab} />}
           {activeTab === 'lyrics' && <LyricsSettings />}
-          {activeTab === 'performance' && <PerformanceSettings />}
+          {activeTab === 'performance' && <><PerformanceSettings />{window.SpotyDesktop && <AudioCacheSettings />}</>}
           {activeTab === 'player' && (window as any).SpotyDesktop && <button className="spoty-setting-action" onClick={() => {
             setOpen(false);
             window.dispatchEvent(new Event('spoty:mini'));

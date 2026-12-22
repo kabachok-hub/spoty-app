@@ -1,0 +1,36 @@
+const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
+let now=0;
+const ctx={exports:{},Date:{now:()=>now}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/api/playlistSnapshot.ts','utf8'),
+  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,ctx);
+const {loadPlaylist:load,forgetPlaylist:forget,snapshot}=ctx.exports;
+(async()=>{
+ let count=0;
+ const read=async()=>{ count++;return {id:'p',is_owner:true,tracks:[{id:'one'}]}; };
+ const jobs=[load(1,'p',read),load(1,'p',read)];
+ assert.equal(jobs[0],jobs[1]);
+ const [first]=await Promise.all(jobs);
+ assert.equal(count,1);
+ assert.equal(snapshot(1,'p'),first);
+ assert.equal(snapshot(2,'p'),undefined);
+ const failure=await load(1,'p',async()=>{throw Error('offline')}).catch(e=>e.message);
+ assert.equal(failure,'offline');
+ assert.equal(snapshot(1,'p'),first);
+ await load(1,'p',async()=>{throw {response:{status:403}}}).catch(()=>{});
+ assert.equal(snapshot(1,'p'),undefined);
+ const stale=load(1,'p',read);
+ forget('p');
+ await assert.rejects(stale,/Playlist changed/);
+ assert.equal(snapshot(1,'p'),undefined);
+ await load(1,'p',read);
+ now+=300001;
+ assert.equal(snapshot(1,'p'),undefined);
+ await load(0,'p',read);
+ assert.equal(snapshot(0,'p'),undefined);
+ await load(1,'p',async()=>({tracks:Array(501),is_owner:true}));
+ assert.equal(snapshot(1,'p'),undefined);
+ for(let i=0;i<13;i++)await load(1,String(i),read);
+ assert.equal(snapshot(1,'0'),undefined);
+ assert.ok(snapshot(1,'12'));
+ console.log('Playlist snapshots passed');
+})().catch(err=>{console.error(err);process.exitCode=1});

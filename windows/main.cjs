@@ -11,7 +11,7 @@ function showSpoty() {
     window.show();
     window.focus();
 }
-protocol.registerSchemesAsPrivileged([{ scheme: 'spoty', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'spoty', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 if (!app.requestSingleInstanceLock())
     app.quit();
 else {
@@ -19,10 +19,12 @@ else {
     app.whenReady().then(() => {
         nativeTheme.themeSource = 'dark';
         const updater = createUpdater({ directory: path.join(app.getPath('userData'), 'updates'), version: app.getVersion(), fetch: (...args) => net.fetch(...args), launch: file => launchInstaller(file, spawn), quit: () => { quitting = true; app.quit(); } });
+        const music = require('./audioCache.cjs').createCache(path.join(app.getPath('userData'), 'music-cache-v1'), server, (...args) => net.fetch(...args));
         protocol.handle('spoty', req => {
             const url = new URL(req.url);
             if (url.host !== 'app' || !['GET', 'HEAD'].includes(req.method))
                 return new Response('', { status: 403 });
+            if (url.pathname === '/local-audio') return music.handle(req);
             if (/^\/(uploads|videos)\//.test(url.pathname) || url.pathname === '/api/v1/artists/cover') {
                 const headers = {};
                 for (const key of ['range', 'if-none-match', 'if-modified-since']) {
@@ -169,6 +171,7 @@ else {
                         return require('./edge-import.cjs').collection(message.data,showSpoty).then(result=>({id:message.id,result}));
                     return require('./collection.cjs').collection(window,message.data).then(result => ({id:message.id,result}));
                 case 'updateStart': result = updater.start(message.data?.version); break;
+                case 'audioCache': return music.settings(message.data).then(result => ({id:message.id,result}));
                 case 'updateStatus': result = updater.status(); break;
                 case 'updateReveal': return updater.reveal(file => shell.showItemInFolder(file)).then(result => ({ id: message.id, result }));
                 case 'updateInstall': return updater.install().then(result => ({ id: message.id, result }));

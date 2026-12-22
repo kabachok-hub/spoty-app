@@ -9,7 +9,7 @@ function setup(){
  protocol:{registerSchemesAsPrivileged(){},handle:(name,fn)=>handlers[name]=fn},nativeTheme:{},screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:1920,height:1040}}),getCursorScreenPoint:()=>({x:120,y:130})},
  net:{fetch:(url,options)=>{calls.push(['fetch',url,options]);return Promise.resolve({});}},shell:{openExternal(){}},safeStorage:{},
  Tray:class{setToolTip(){}setContextMenu(){}on(){}},Menu:{buildFromTemplate:()=>({})},nativeImage:{createFromPath:()=>({resize:()=>({})})}};
- const context={require:name=>name==='electron'?electron:name==='./server-config.json'?{apiOrigin:'https://api.example.test'}:require(name.startsWith('./')?path.resolve(__dirname,'..',name):name),__dirname:path.resolve(__dirname,'..'),Response,URL,Promise,Date,console};
+ const context={require:name=>name==='./audioCache.cjs'?{createCache:()=>({})}:name==='electron'?electron:name==='./server-config.json'?{apiOrigin:'https://api.example.test'}:require(name.startsWith('./')?path.resolve(__dirname,'..',name):name),__dirname:path.resolve(__dirname,'..'),Response,URL,Promise,Date,console};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../main.cjs'),'utf8'),context);
  return{calls,handlers,ipc,views,windows};
 }

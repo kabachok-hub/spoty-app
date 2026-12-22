@@ -401,6 +401,11 @@ function ServerLoad({data}:{data:MonitorData}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>setAlerts(data.alerts),[data.alerts]);
  const now=data.samples[data.samples.length-1];
+ const units = [...new Set(data.samples.flatMap(sample=>Object.keys(sample.services || {})))];
+ const peakIndex = data.samples.reduce((best,row,i)=>row.available<data.samples[best].available ? i : best,0);
+ const peakSample = data.samples[peakIndex], beforePeak = data.samples[peakIndex-1];
+ const rises = units.map(name=>({name,delta:(peakSample?.services?.[name]||0)-(beforePeak?.services?.[name]||0)}))
+   .filter(row=>row.delta>=5).sort((a,b)=>b.delta-a.delta).slice(0,3);
  const toggle=async()=>{
    setSaving(true);setFailed(false);
    try{const response=await apiClient.post('/admin/alerts/'+!alerts,{}, {timeout:8000});setAlerts(response.data.alerts)}
@@ -411,7 +416,20 @@ function ServerLoad({data}:{data:MonitorData}){
   <div className="flex items-end gap-px h-16 my-2" role="img" aria-label="Занято памяти, замеры каждые 15 секунд">
    {data.samples.map(v=><div key={v.at} title={new Date(v.at*1000).toLocaleTimeString()+' · '+(v.total-v.available)+' МБ'} className={'flex-1 max-w-3 rounded-sm '+(v.available<110?'bg-amber-400':'bg-emerald-400')} style={{height:(100-100*v.available/v.total)+'%'}}/>)}
   </div></>}
-  <p>{data.busy?'Фоновые задачи приостановлены':'Обычный режим'} · Отложено {data.deferred}</p>
+  {now?.services && <details className="py-2">
+    <summary className="cursor-pointer">Память приложений с учётом файлового кэша</summary>
+    {peakSample && <p className="mt-2">Минимум доступной памяти · {peakSample.available} МБ в {new Date(peakSample.at*1000).toLocaleTimeString()}</p>}
+    {beforePeak && rises.length>0 && <p className="text-amber-200">Прирост к этому замеру · {rises.map(v=>v.name+' +'+Math.round(v.delta)+' МБ').join(', ')}</p>}
+    {units.sort((a,b)=>(now.services?.[b]||0)-(now.services?.[a]||0)).map(name=>{
+      const mb = now.services?.[name] ?? 0;
+      const peak = Math.max(...data.samples.map(row=>row.services?.[name] || 0));
+      return <div key={name} className="flex justify-between gap-2 my-2"><span>{name}</span>
+        <span className="tabular-nums">{mb} МБ · пик {peak} МБ</span></div>;
+    })}
+    <p>Пики по замерам раз в 15 секунд · Свободно на диске {now.disk} МБ</p>
+  </details>}
+  {data.queue && <p className="mb-1">Загрузок {data.queue.downloads} · YouTube {data.queue.active?'работает':'ожидает'} · В очереди {data.queue.waiting} · Задержек из-за памяти {data.queue.delays}</p>}
+  <p>{(data.queue?.paused ?? data.busy)?'Фоновые задачи приостановлены':'Обычный режим'} · Отложено {data.deferred}</p>
   <details className="py-2"><summary className="cursor-pointer">Время до ответа за 10 минут · до 1500 запросов</summary>
   {data.routes.map(v=><p key={v.route} className="py-1 break-all">{v.route} · {v.count} × {Math.round(v.ms/v.count)} мс · ошибок 5xx {v.errors}</p>)}</details>
   <button type="button" disabled={saving} onClick={toggle} aria-pressed={alerts} className="text-emerald-300 py-2">{alerts?'Отключить':'Включить'} оповещения в Telegram до перезапуска сервера</button>

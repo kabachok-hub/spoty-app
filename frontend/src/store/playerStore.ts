@@ -204,6 +204,33 @@ const savedState = loadSavedState();
 let lastProgressSaveTs = 0;
 let volumeSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
+// Reserve a single random choice. Queue edits invalidate it before playback.
+let pendingShuffle: {queue: Track[]; history: string[]; token: number; context?: string; repeat: RepeatMode; index: number; reset: boolean} | undefined;
+function shufflePlan(state: PlayerState) {
+  const { queue, playedTrackIds: history, playToken: token, repeatMode: repeat } = state;
+  const context = state.activeMix?.id;
+  const old = pendingShuffle;
+  if (old && old.queue === queue && old.history === history && old.token === token &&
+      old.context === context && old.repeat === repeat) return old;
+  const played = new Set([...state.playedTrackIds, state.currentTrack?.id]);
+  let candidates = queue.map((t, i) => ({t, i})).filter(({t}) => !played.has(t.id));
+  // Finish the current mix before shuffling inside the prepared next mix.
+  const sameContext = candidates.filter(({t}) => (t.playback_context?.id || state.activeMix?.id) === state.activeMix?.id);
+  if (sameContext.length) candidates = sameContext;
+  else if (candidates.length) {
+    const nextContext = candidates[0].t.playback_context?.id;
+    candidates = candidates.filter(({t}) => t.playback_context?.id === nextContext);
+  }
+  const reset = !candidates.length && repeat === 'all';
+  if (reset) candidates = queue.map((t, i) => ({t, i}));
+  const index = candidates.length ? candidates[Math.floor(Math.random() * candidates.length)].i : -1;
+  return pendingShuffle = {queue, history, token, context, repeat, index, reset};
+}
+
+export function previewShuffle(state: PlayerState) {
+  return state.queue[shufflePlan(state).index];
+}
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentTrack: savedState.currentTrack || null,
   isPlaying: false, // Always start paused on reopen
@@ -363,27 +390,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (queue[queueIndex + 1]?.queued_next) {
       nextIndex = queueIndex + 1;
     } else if (isShuffle) {
-      const state = get();
-      const played = new Set([...state.playedTrackIds, state.currentTrack?.id]);
-      let candidates = queue.map((t, i) => ({t, i})).filter(({t}) => !played.has(t.id));
-      // Finish the current mix before shuffling inside the prepared next mix.
-      const sameContext = candidates.filter(({t}) => (t.playback_context?.id || state.activeMix?.id) === state.activeMix?.id);
-      if (sameContext.length) candidates = sameContext;
-      else if (candidates.length) {
-        const nextContext = candidates[0].t.playback_context?.id;
-        candidates = candidates.filter(({t}) => t.playback_context?.id === nextContext);
+      const plan = shufflePlan(get());
+      pendingShuffle = undefined;
+      if (plan.reset) set({ playedTrackIds: [] });
+      if (plan.index < 0) {
+        set({ isPlaying: false, autoplayPending: true });
+        void ensureAutoplay();
+        return;
       }
-      if (!candidates.length) {
-        if (repeatMode === 'all') {
-          set({ playedTrackIds: [] });
-          candidates = queue.map((t, i) => ({t, i}));
-        } else {
-          set({ isPlaying: false, autoplayPending: true });
-          void ensureAutoplay();
-          return;
-        }
-      }
-      nextIndex = candidates[Math.floor(Math.random() * candidates.length)].i;
+      nextIndex = plan.index;
     } else {
       nextIndex = queueIndex + 1;
       if (nextIndex >= queue.length) {

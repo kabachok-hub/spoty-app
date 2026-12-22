@@ -89,7 +89,8 @@ export interface SyncCheckResponse {
 export interface AdminStats {
   server?: {
     load?: {
-      samples: {at:number; total:number; available:number; rss:number; swap:number}[];
+      queue?: {downloads:number; waiting:number; active:boolean; delays:number; paused:boolean};
+      samples: {services?: Record<string,number>; disk?:number; memory_stall?:number; cpu_stall?:number; at:number; total:number; available:number; rss:number; swap:number}[];
       busy:boolean; deferred:number; alerts:boolean;
       routes:{route:string;count:number;ms:number;errors:number}[];
     };

@@ -1,3 +1,4 @@
+import { forgetPlaylist } from './playlistSnapshot';
 import axios from 'axios';
 import { useMixTuning } from '../store/mixTuning';
 import { useUserStore } from '../store/userStore';
@@ -44,6 +45,10 @@ apiClient.interceptors.request.use(async (config) => {
 });
 
 export const api = {
+  playbackLoad: async (signal: AbortSignal): Promise<number> => {
+    const { data } = await apiClient.get('/stream/queue-load', { timeout: 3000, signal });
+    return Number.isSafeInteger(data?.pending) ? Math.min(20, Math.max(0, data.pending)) : 0;
+  },
   // Auth
   authTelegram: async (initData: string): Promise<User> => {
     const res = await apiClient.post<User>('/auth/telegram', { init_data: initData });
@@ -141,10 +146,15 @@ export const api = {
         params.append('next_duration', String(nextTrack.duration));
       }
     }
+    if (typeof window !== 'undefined' && window.SpotyDesktop && window.location.protocol === 'spoty:') {
+      return 'spoty://app/local-audio?' + params.toString();
+    }
     return `${API_BASE}/stream?${params.toString()}`;
   },
   preloadTrack: async (trackId: string, query?: string, duration?: number): Promise<void> => {
     try {
+      // Electron uses the single standby deck, including disk hits.
+      if (typeof window !== 'undefined' && window.SpotyDesktop) return;
       const params = new URLSearchParams({ track_id: trackId });
       if (query) params.append('q', query);
       if (duration && duration > 0) params.append('duration', String(duration));
@@ -213,6 +223,7 @@ export const api = {
   },
   deletePlaylist: async (id: string): Promise<void> => {
     await apiClient.delete(`/playlists/${id}`);
+    forgetPlaylist(id);
   },
   addTrackToPlaylist: async (playlistId: string, track: Track): Promise<void> => {
     await apiClient.post(`/playlists/${playlistId}/tracks`, {
@@ -222,6 +233,7 @@ export const api = {
       cover_url: track.cover_url,
       duration: track.duration,
     });
+    forgetPlaylist(playlistId);
   },
   addBatchTracksToPlaylist: async (
     playlistId: string,
@@ -239,11 +251,30 @@ export const api = {
         })),
       }
     );
+    forgetPlaylist(playlistId);
     return res.data;
   },
   downloadTrack: (track: Track): void => {
     const q = `${track.artist_name} - ${track.title}`;
     const url = `${API_BASE}/stream?track_id=${encodeURIComponent(track.id)}&q=${encodeURIComponent(q)}&download=1`;
+    if (window.SpotyDesktop && window.location.protocol === 'spoty:') {
+      const source = api.getStreamUrl(track.id, q, track.duration);
+      void fetch(source, { credentials: 'omit' }).then(async response => {
+        const size = Number(response.headers.get('content-length'));
+        if (!response.ok || !size || size > 32 * 1024 * 1024) throw Error('Invalid size');
+        const blob = await response.blob();
+        if (blob.size !== size || !blob.type.startsWith('audio/')) throw Error('Incomplete file');
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = q.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0,160) +
+          (/mp4|m4a/i.test(blob.type) ? '.m4a' : '.mp3');
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 15000);
+      }).catch(() => window.open(url, '_blank', 'noopener'));
+      return;
+    }
     const link = document.createElement('a');
     link.href = url;
     link.setAttribute('download', '');
@@ -257,6 +288,7 @@ export const api = {
   },
   removeTrackFromPlaylist: async (playlistId: string, trackId: string): Promise<void> => {
     await apiClient.delete(`/playlists/${playlistId}/tracks/${trackId}`);
+    forgetPlaylist(playlistId);
   },
 
   // Favorites (Liked Songs)

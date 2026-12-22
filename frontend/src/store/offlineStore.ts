@@ -88,7 +88,8 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
           }
         } else {
           controller = new AbortController();
-          const response = await fetch(url, { credentials: 'omit', signal: controller.signal });
+          const source = url.startsWith('spoty://app/local-audio?') ? url + '&manual=1' : url;
+          const response = await fetch(source, { credentials: 'omit', signal: controller.signal });
           if (!response.ok || !response.body || !/^(audio\/|application\/octet-stream)/i.test(response.headers.get('content-type') || '')) throw Error('Источник записи недоступен');
           const length = Number(response.headers.get('content-length'));
           if (!Number.isSafeInteger(length) || length < 10000 || length > 32*1024*1024) throw Error('Недопустимый размер записи');

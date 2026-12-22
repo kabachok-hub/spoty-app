@@ -1,3 +1,4 @@
+import { snapshot, loadPlaylist, forgetPlaylist } from '../api/playlistSnapshot';
 import { useArtistVisibility } from '../hooks/useArtistVisibility';
 import { OfflineDownloadButton } from '../components/player/OfflinePanel';
 import { useSettingsStore } from '../store/settingsStore';
@@ -22,11 +23,16 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
   isLikedSongs = false,
   onBack,
 }) => {
-  const [loading, setLoading] = useState(true);
-  const [playlist, setPlaylist] = useState<Playlist | null>(null);
+  const owner = useUserStore(state => state.user?.telegram_id || 0);
+  const [initial] = useState(() => playlistId && !isLikedSongs ? snapshot(owner, playlistId) : undefined);
+  const [loading, setLoading] = useState(!initial);
+  const [notice, setNotice] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [loadedOwner, setLoadedOwner] = useState(owner);
+  const [playlist, setPlaylist] = useState<Playlist | null>(initial || null);
   const visible = useArtistVisibility();
-  const [rawTracks, setTracks] = useState<Track[]>([]);
-  const tracks = rawTracks.filter(visible.recording);
+  const [rawTracks, setTracks] = useState<Track[]>(initial?.tracks || []);
+  const tracks = React.useMemo(() => rawTracks.filter(visible.recording), [rawTracks, visible]);
 
   const favorites = useUserStore((state) => state.favorites);
   const deletePlaylist = useUserStore((state) => state.deletePlaylist);
@@ -43,48 +49,44 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
     return cleanup;
   }, [setupBackButton, onBack]);
 
+  const liked = isLikedSongs ? favorites : null;
   useEffect(() => {
-    async function loadData() {
-      setLoading(true);
-      if (isLikedSongs) {
-        setTracks(favorites);
-        setPlaylist({
-          id: 'liked-songs',
-          title: t('liked_songs'),
-          description: t('liked_songs_desc'),
-          track_count: favorites.length,
-          is_owner: true,
-        });
-        setLoading(false);
-        return;
-      }
-
-      if (!playlistId) return;
-
-      try {
-        // Try user playlist first
-        const userPl = await api.getPlaylist(playlistId).catch(() => null);
-        if (userPl) {
-          setPlaylist(userPl);
-          setTracks(userPl.tracks || []);
-        } else {
-          // Try Deezer public playlist
-          const externalPl = await api.getExternalPlaylist(playlistId);
-          setPlaylist(externalPl);
-          setTracks(externalPl.tracks || []);
-        }
-      } catch (e) {
-        console.error('Failed to load playlist:', e);
-      } finally {
-        setLoading(false);
-      }
+    let current = true;
+    setLoadedOwner(owner);
+    setNotice('');
+    if (liked) {
+      setTracks(liked);
+      setPlaylist({id:'liked-songs',title:t('liked_songs'),description:t('liked_songs_desc'),
+                   track_count:liked.length,is_owner:true});
+      setLoading(false);
+      return;
     }
+    if (!playlistId) { setLoading(false); return; }
+    const cached = snapshot(owner, playlistId);
+    setPlaylist(cached || null);
+    setTracks(cached?.tracks || []);
+    setLoading(!cached);
+    void loadPlaylist(owner, playlistId, () =>
+      /^\d+$/.test(playlistId) ? api.getExternalPlaylist(playlistId) : api.getPlaylist(playlistId)
+    ).then(value => {
+      if (!current) return;
+      setPlaylist(value);
+      setTracks(value.tracks || []);
+    }).catch(error => {
+      if (!current || error?.message === 'Playlist changed') return;
+      const denied = [401,403,404].includes(error?.response?.status);
+      if (denied) {
+        forgetPlaylist(playlistId);
+        setPlaylist(null);
+        setTracks([]);
+      }
+      setNotice(!denied && cached ? 'Показана последняя сохранённая версия' : 'Не удалось открыть плейлист');
+    }).finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [owner, playlistId, liked, retry, t]);
 
-    loadData();
-  }, [playlistId, isLikedSongs, favorites.length]);
-
-  const getPlaylistMixContext = (): ActiveMixContext => {
-    const artistCounts: Record<string, number> = {};
+  const mixContext = React.useMemo((): ActiveMixContext => {
+    const artistCounts: Record<string, number> = Object.create(null);
     tracks.forEach((t) => {
       if (t.artist_name) artistCounts[t.artist_name] = (artistCounts[t.artist_name] || 0) + 1;
     });
@@ -109,7 +111,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
           },
       subqueryIndex: 0,
     };
-  };
+  }, [tracks, playlist, isLikedSongs]);
 
   const recordContext = () => {
     api.recordRecentContext({
@@ -126,7 +128,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
     if (tracks.length > 0) {
       haptic.impact('medium');
       recordContext();
-      const ctx = getPlaylistMixContext();
+      const ctx = mixContext;
       usePlayerStore.getState().setActiveContextUri(ctx.id);
       usePlayerStore.getState().setActiveMix(ctx);
       setQueue(tracks, 0, ctx);
@@ -139,7 +141,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
       recordContext();
       toggleShuffle();
       const randIdx = Math.floor(Math.random() * tracks.length);
-      const ctx = getPlaylistMixContext();
+      const ctx = mixContext;
       usePlayerStore.getState().setActiveContextUri(ctx.id);
       usePlayerStore.getState().setActiveMix(ctx);
       setQueue(tracks, randIdx, ctx);
@@ -158,7 +160,8 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
 
   const handleRemoveTrack = (trackId: string) => {
     if (playlistId && !isLikedSongs) {
-      removeTrackFromPlaylist(playlistId, trackId);
+      forgetPlaylist(playlistId);
+      void removeTrackFromPlaylist(playlistId, trackId).catch(() => setRetry(n=>n+1));
       setTracks((prev) => prev.filter((t) => t.id !== trackId));
       haptic.notification('success');
     }
@@ -168,7 +171,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
     tracks.reduce((acc, t) => acc + (t.duration || 0), 0) / 60
   );
 
-  if (loading) {
+  if (loading || loadedOwner !== owner) {
     return (
       <div className="p-4 space-y-4 pb-32">
         <Skeleton className="h-56 w-full rounded-2xl" />
@@ -183,6 +186,9 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
 
   return (
     <div className="pb-32 select-none animate-fade-in">
+      {notice && <div role="status" className="px-5 py-3 text-sm text-zinc-300">{notice}
+        <button className="ml-3 text-emerald-300" onClick={()=>setRetry(n=>n+1)}>Повторить</button>
+      </div>}
       {/* Playlist Hero Section */}
       <div
         className={`p-6 pb-4 ${
@@ -277,7 +283,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                 index={idx}
                 queueContext={tracks}
                 contextUri={isLikedSongs ? 'liked-songs' : `playlist-${playlist?.id}`}
-                mixContext={getPlaylistMixContext()}
+                mixContext={mixContext}
                 onRemove={
                   playlist?.is_owner && !isLikedSongs
                     ? () => handleRemoveTrack(track.id)

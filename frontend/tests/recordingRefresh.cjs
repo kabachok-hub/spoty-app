@@ -6,7 +6,7 @@ function create(factory){let state;const get=()=>state,set=p=>{state={...state,.
  state=factory(set,get);const hook=s=>s(state);hook.getState=get;hook.setState=set;return hook;}
 const preferences=load('src/store/recommendationPreferences.ts');
 let resolve,calls=0;const api={refreshTrack:()=>{calls++;return new Promise(r=>resolve=r);}};
-const {usePlayerStore:store}=load('src/store/playerStore.ts',{'zustand':{create},'../hooks/listeningFeedback':{finishListening(){},interruptListening(){}},'../services/autoplay':{planContinuation:async()=>[]},'../api/client':{api},'./recommendationPreferences':preferences});
+const {usePlayerStore:store,previewShuffle}=load('src/store/playerStore.ts',{'zustand':{create},'../hooks/listeningFeedback':{finishListening(){},interruptListening(){}},'../services/autoplay':{planContinuation:async()=>[]},'../api/client':{api},'./recommendationPreferences':preferences});
 const versions=load('src/hooks/recordingVersions.ts');const invalidated=[];
 const {refreshRecording}=load('src/hooks/refreshRecording.ts',{'../api/client':{api},'../store/playerStore':{usePlayerStore:store},
  './telegramAudioBuffer':{invalidateTelegramRecording:id=>invalidated.push(id)},'./recordingVersions':versions});
@@ -41,5 +41,15 @@ const reset=()=>store.setState({queue:tracks,currentTrack:tracks[1],queueIndex:1
  assert.equal(store.getState().queueIndex,2,'clicking a repeated occurrence must not jump to the first matching ID');
  reset();store.getState().addToQueue(tracks[0]);assert.equal(store.getState().queue.at(-1).id,'1','append remains a separate action');
  store.setState({queue:[],currentTrack:null});store.getState().playNext(tracks[0]);assert.equal(store.getState().currentTrack.id,'1');
+ reset();store.setState({isShuffle:true,repeatMode:'off',playedTrackIds:[]});
+ const planned=previewShuffle(store.getState());
+ assert(planned);
+ assert.equal(previewShuffle(store.getState()),planned);
+ store.getState().nextTrack();
+ assert.equal(store.getState().currentTrack.id,planned.id);
+ reset();store.setState({isShuffle:true,repeatMode:'off',playedTrackIds:[]});
+ previewShuffle(store.getState());
+ store.getState().playNext(tracks[4]);store.getState().nextTrack();
+ assert.equal(store.getState().currentTrack.id,'5');
  console.log('Recording refresh and play-next checks passed: shared request, pause, stale completions, failure, revisions, queue position, shuffle, repeat and duplicate IDs.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
