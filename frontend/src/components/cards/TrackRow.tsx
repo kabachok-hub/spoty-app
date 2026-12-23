@@ -1,5 +1,6 @@
 import { TrackCover } from './TrackCover';
 import { heartFeedback } from '../../platform/heartFeedback';
+import { ExplicitBadge } from '../cards/ExplicitBadge';
 import { ArtistNames } from '../player/ArtistNames';
 import { trackShareUrl } from '../../platform/publicSite';
 import { refreshRecording } from '../../hooks/refreshRecording';
@@ -138,12 +139,15 @@ export const TrackRow: React.FC<TrackRowProps> = ({
         </div>
 
         <div className="min-w-0 flex-1">
-          <div
-            className={`text-sm font-semibold truncate ${
-              isCurrent ? 'text-[#1DB954]' : 'text-white'
-            }`}
-          >
-            {track.title}
+          <div className="flex items-center gap-1.5 min-w-0">
+            <div
+              className={`text-sm font-semibold truncate ${
+                isCurrent ? 'text-[#1DB954]' : 'text-white'
+              }`}
+            >
+              {track.title}
+            </div>
+            <ExplicitBadge track={track} />
           </div>
           {refreshError && <p role="status" className="text-xs text-amber-300">{refreshError}</p>}
           <div className="flex items-center gap-1.5 min-w-0">

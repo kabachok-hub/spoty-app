@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Language, translations } from '../i18n/translations';
 
 export type ThemeType = 'spotify' | 'oled' | 'midnight';
+export type ExplicitMode = 'allow' | 'prefer_clean' | 'block';
 
 export const EQUALIZER_PRESETS: Record<
   string,
@@ -26,6 +27,8 @@ interface SettingsState {
   setNormalizeAudio: (enabled: boolean) => void;
   soundcloudSearch: boolean;
   setSoundcloudSearch: (enabled: boolean) => void;
+  explicitMode: ExplicitMode;
+  setExplicitMode: (mode: ExplicitMode) => void;
   showTopCloud: boolean;
   isNotificationsOpen: boolean;
   isSettingsOpen: boolean;
@@ -127,6 +130,18 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     try { localStorage.setItem('spoty_sc_search', String(enabled)); } catch {}
     set({ soundcloudSearch: enabled });
     try { window.dispatchEvent(new CustomEvent('spoty:soundcloud-changed', { detail: enabled })); } catch {}
+  },
+  explicitMode: (() => {
+    try {
+      const saved = localStorage.getItem('spoty_explicit_mode');
+      if (saved === 'allow' || saved === 'prefer_clean' || saved === 'block') return saved;
+    } catch {}
+    return 'allow';
+  })(),
+  setExplicitMode: mode => {
+    try { localStorage.setItem('spoty_explicit_mode', mode); } catch {}
+    set({ explicitMode: mode });
+    try { window.dispatchEvent(new CustomEvent('spoty:explicit-changed', { detail: mode })); } catch {}
   },
   showTopCloud: getInitialTopCloud(),
   isNotificationsOpen: false,

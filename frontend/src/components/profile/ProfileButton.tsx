@@ -21,6 +21,8 @@ export function ProfileButton({uid}:{uid:number}) {
   const {profile:p}=account;
   const user=useUserStore(s=>s.user);
   const photo=p.avatar || (uid ? user?.photo_url : '');
+  const [photoFailed,setPhotoFailed]=useState(false);
+  useEffect(()=>{setPhotoFailed(false);},[photo]);
   const name=p.nickname || (uid ? user?.first_name || user?.username : '') || 'Слушатель';
   useEffect(()=>{
     const show=()=>setOpen(true);
@@ -33,7 +35,7 @@ export function ProfileButton({uid}:{uid:number}) {
   return <>
     <button onClick={()=>setOpen(true)} aria-label="Профиль и настройки" aria-expanded={open}
       className="flex items-center justify-center min-w-11 min-h-11 rounded-full bg-white/10 gap-2 px-2">
-      {photo?<img src={photo} alt="" className="rounded-full object-cover w-6 h-6"/>:
+      {photo && !photoFailed?<img src={photo} alt="" onError={()=>setPhotoFailed(true)} className="rounded-full object-cover w-6 h-6"/>:
         <span className="w-6 h-6 rounded-full text-black text-xs font-bold grid place-items-center" style={{background:p.color}}>{Array.from(name)[0]}</span>}
       <span className="hidden sm:inline truncate max-w-[100px] text-sm">{name} {p.badge}</span>
     </button>
@@ -42,6 +44,8 @@ export function ProfileButton({uid}:{uid:number}) {
 }
 
 function Hero({profile:p,name,photo}:{profile:Profile;name:string;photo?:string}) {
+  const [photoFailed,setPhotoFailed]=useState(false);
+  useEffect(()=>{setPhotoFailed(false);},[photo]);
   const preset=VIDEO_PRESETS.find(v=>v.id===p.cover);
   const light=useVisualMode()==='economy';
   const hidden=useDecorativeHidden();
@@ -49,7 +53,7 @@ function Hero({profile:p,name,photo}:{profile:Profile;name:string;photo?:string}
     {preset && (light || hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches
       ? <img alt="" src={preset.previewUrl}/> : <video key={preset.id} muted autoPlay loop playsInline poster={preset.previewUrl} src={preset.videoUrl}/>)}
     <div>
-      {photo ? <img src={photo} alt=""/> : <strong>{Array.from(name)[0]}</strong>}
+      {photo && !photoFailed ? <img src={photo} alt="" onError={()=>setPhotoFailed(true)}/> : <strong>{Array.from(name)[0]}</strong>}
       <div><h2>{name} <span style={{color:p.color}}>{p.badge}</span></h2>
       {p.status && <p>{p.status}</p>}</div>
     </div>

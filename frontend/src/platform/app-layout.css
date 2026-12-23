@@ -156,7 +156,7 @@
   .spoty-daily-open:not(:has(img)) { padding-top: 42px; }
 }
 @media (max-width: 1023px) {
-  .spoty-player-art { touch-action: pan-x pinch-zoom; }
+  .spoty-player-art { touch-action: pan-x pan-y; }
   .spoty-player-with-canvas { isolation: isolate; }
   .spoty-player-with-canvas .spoty-player-art { min-height: clamp(150px, 38dvh, 440px); }
   .spoty-player-with-canvas .spoty-player-art .spoty-fullscreen-canvas[data-testid="track-canvas"] {

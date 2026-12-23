@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  html,
+  body {
+    touch-action: pan-x pan-y;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     -webkit-tap-highlight-color: transparent;
@@ -122,16 +127,25 @@
   );
 }
 
-/* Mobile Live Background Cinematic Pan (Subtle drift without blurry zoom) */
+/* Mobile Live Background Cinematic Pan (Overscan exceeds translation so edges never gap) */
 @keyframes bg-pan-drift {
   0% {
-    transform: scale(1.03) translate3d(-2.5%, 0, 0);
+    transform: scale(1.08) translate3d(-2%, 0, 0);
   }
   50% {
-    transform: scale(1.03) translate3d(2.5%, 0, 0);
+    transform: scale(1.08) translate3d(2%, 0, 0);
   }
   100% {
-    transform: scale(1.03) translate3d(-2.5%, 0, 0);
+    transform: scale(1.08) translate3d(-2%, 0, 0);
+  }
+}
+
+@keyframes spotyWorkshopPan {
+  0% {
+    transform: scale(1.08) translate3d(-2%, 0, 0);
+  }
+  100% {
+    transform: scale(1.08) translate3d(2%, 0, 0);
   }
 }
 

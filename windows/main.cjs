@@ -63,6 +63,13 @@ else {
         for (const name of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'])
             window.on(name, layout);
         layout();
+        ipcMain.on('spoty:window-control', (event, action) => {
+            if (event.sender !== page.webContents || event.senderFrame !== page.webContents.mainFrame || event.senderFrame.url !== 'spoty://app/index.html')
+                return;
+            if (action === 'minimize') window.minimize();
+            else if (action === 'maximize') { drag = null; window.isMaximized() ? window.unmaximize() : window.maximize(); }
+            else if (action === 'close') window.close();
+        });
         ipcMain.on('spoty:window', (event, message) => {
             if (event.sender !== chrome.webContents || event.senderFrame !== chrome.webContents.mainFrame || event.senderFrame.url !== 'spoty://app/chrome.html' || !message)
                 return;

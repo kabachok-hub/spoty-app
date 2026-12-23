@@ -1,5 +1,5 @@
 const { test } = require('node:test'), assert = require('node:assert/strict'), { contentBounds, resizeBounds } = require('../windowFrame.cjs');
-test('content has a separate viewport below chrome', () => { assert.deepEqual(contentBounds(1400, 900), { x: 6, y: 36, width: 1388, height: 858 }); assert.deepEqual(contentBounds(1400, 900, true), { x: 0, y: 36, width: 1400, height: 864 }); });
+test('content fills frameless window inside resize border', () => { assert.deepEqual(contentBounds(1400, 900), { x: 4, y: 4, width: 1392, height: 892 }); assert.deepEqual(contentBounds(1400, 900, true), { x: 0, y: 0, width: 1400, height: 900 }); });
 test('all eight resize edges preserve opposite sides', () => { const b = { x: 100, y: 100, width: 1400, height: 900 }; for (const edge of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
     const r = resizeBounds(b, edge, 30, 40);
     if (edge.includes('e'))

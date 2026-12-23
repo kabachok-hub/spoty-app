@@ -231,7 +231,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
         </div>
 
       </div>}
-      {!isSynced && <p className="text-xs text-zinc-400 mb-3">Точная синхронизация пока недоступна. Текст можно прокручивать вручную.</p>}
+      {!isSynced && <span className="spoty-unsynced-badge">Без таймкодов</span>}
 
       {/* ── Synchronized Karaoke Lyrics List ── */}
       {isSynced && parsedLines.length > 0 ? (
@@ -252,6 +252,16 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
               const distance = Math.abs(idx - activeIndex);
 
               if (!line.text) {
+                const nextTime = parsedLines[idx + 1]?.time ?? 0;
+                if (nextTime - line.time >= 5) {
+                  return (
+                    <div key={idx} aria-label="Инструментальная пауза" className={`flex items-center gap-1.5 py-2 pl-2.5 transition-opacity ${isActive ? 'opacity-100 text-[var(--lyric-ink,#1DB954)]' : 'opacity-40 text-zinc-400'}`}>
+                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                    </div>
+                  );
+                }
                 return <div key={idx} className="h-2" />;
               }
 

@@ -12,6 +12,7 @@ import { SpotifyImport } from './SpotifyImport';
 export function GeneralSettings({ section }: { section: 'general' | 'mixes' | 'library' }) {
   const user = useUserStore(s => s.user), language = useSettingsStore(s => s.language);
   const soundcloudSearch = useSettingsStore(s => s.soundcloudSearch);
+  const explicitMode = useSettingsStore(s => s.explicitMode);
   const release = useAppUpdates(s => s.release), status = useAppUpdates(s => s.status), check = useAppUpdates(s => s.check);
   const close = () => useSettingsStore.getState().setSettingsOpen(false);
   return <div className="spoty-settings-general space-y-6">
@@ -34,6 +35,37 @@ export function GeneralSettings({ section }: { section: 'general' | 'mixes' | 'l
           onChange={e => useSettingsStore.getState().setSoundcloudSearch(e.target.checked)}
         />
       </label>
+      <div className="space-y-2 pt-3 border-t border-white/10">
+        <div className="text-sm font-medium">Ненормативная лексика (Explicit)</div>
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Фильтр ненормативной лексики">
+          {([
+            ['allow', 'Разрешить'],
+            ['prefer_clean', 'Чистые версии'],
+            ['block', 'Скрывать E'],
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={explicitMode === value}
+              onClick={() => useSettingsStore.getState().setExplicitMode(value)}
+              className={`rounded-xl px-2 py-2.5 text-xs font-semibold border transition ${
+                explicitMode === value
+                  ? 'border-green-500 bg-green-500/15 text-white'
+                  : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-zinc-400">
+          {explicitMode === 'allow'
+            ? 'Показываем оригинальные записи без цензуры и помечаем треки значком E.'
+            : explicitMode === 'prefer_clean'
+            ? 'Подменяем явный трек на чистую версию, если она есть в каталоге.'
+            : 'Скрываем треки с пометкой E в поиске, миксах и топе артиста.'}
+        </p>
+      </div>
     </section>
     </>}
     {section === 'general' && <>

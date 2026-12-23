@@ -1,3 +1,4 @@
+import { ExplicitBadge } from '../cards/ExplicitBadge';
 import { ArtistNames, useTrackArtistCredits } from './ArtistNames';
 import { SidebarResize } from './SidebarResize';
 import { createPortal } from 'react-dom';
@@ -235,10 +236,10 @@ export const NowPlayingSidebar: React.FC = () => {
               </div>
             </TrackCanvas>
           </div> : playerStyle === 'vinyl' ? (
-            <div className="relative aspect-square w-full max-w-[270px] mx-auto flex items-center justify-center my-1 select-none">
+            <div className="spoty-vinyl-wrap relative aspect-square w-full max-w-[270px] mx-auto flex items-center justify-center my-1 select-none">
               {/* Spinning Vinyl Disc */}
               <div
-                className={`w-full h-full rounded-full vinyl-disc relative flex items-center justify-center shadow-2xl animate-spin-slow ${
+                className={`spoty-vinyl-disc w-full h-full rounded-full vinyl-disc relative flex items-center justify-center shadow-2xl animate-spin-slow ${
                   isPlaying ? 'animation-running' : 'animation-paused'
                 }`}
               >
@@ -259,6 +260,18 @@ export const NowPlayingSidebar: React.FC = () => {
                   <div className="absolute inset-0 m-auto w-4 h-4 rounded-full bg-zinc-950 border-2 border-white/60 shadow-lg" />
                 </div>
               </div>
+              {/* Animated turntable tonearm */}
+              <svg
+                className="spoty-tonearm"
+                data-playing={isPlaying ? 'true' : 'false'}
+                viewBox="0 0 80 120"
+                aria-hidden="true"
+              >
+                <circle cx="58" cy="18" r="10" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.38)" strokeWidth="1.5" />
+                <circle cx="58" cy="18" r="3.5" fill="#f4f5f7" />
+                <path d="M58 18 L48 76 L34 98" fill="none" stroke="rgba(244,245,247,0.88)" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+                <rect x="27" y="94" width="12" height="16" rx="2.5" transform="rotate(28 33 102)" fill="#f4f5f7" />
+              </svg>
             </div>
           ) : (
             <div
@@ -289,9 +302,12 @@ export const NowPlayingSidebar: React.FC = () => {
               }`}
             >
               {!canvas && <div className="min-w-0 max-w-full flex-1">
-                <h3 key={currentTrack.id} title={currentTrack.title} className="spoty-side-track-title text-lg font-extrabold text-white leading-tight truncate">
-                  {currentTrack.title}
-                </h3>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h3 key={currentTrack.id} title={currentTrack.title} className="spoty-side-track-title text-lg font-extrabold text-white leading-tight truncate">
+                    {currentTrack.title}
+                  </h3>
+                  <ExplicitBadge track={currentTrack} />
+                </div>
                 <div
                   className={`flex items-center gap-2 mt-1 ${
                     titleAlign === 'center'

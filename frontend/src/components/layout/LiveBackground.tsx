@@ -553,21 +553,29 @@ export const LiveBackground: React.FC = () => {
 
   const panClass = bgFit!=='contain' && bgMobileEffect === 'pan' ? 'animate-bg-pan' : '';
 
+  const effectiveBlur = bgBlur > 0 ? Math.min(bgBlur, budget.blur) : 0;
+  const blurScale = bgFit !== 'contain' && effectiveBlur > 0 ? Math.max(1.06, 1 + effectiveBlur * 0.008) : 1;
+
   const dynamicTransform =
-    bgFit!=='contain' && bgMobileEffect === 'tilt'
-      ? `translate3d(${tilt.x}px, ${tilt.y}px, 0) scale(1.12)`
+    bgFit !== 'contain' && bgMobileEffect === 'tilt'
+      ? `translate3d(${tilt.x}px, ${tilt.y}px, 0) scale(${Math.max(1.12, blurScale)})`
+      : bgFit !== 'contain' && bgMobileEffect !== 'pan' && effectiveBlur > 0
+      ? `scale(${blurScale})`
       : undefined;
 
-  const dynamicFilter = bgBlur > 0 ? `blur(${Math.min(bgBlur, budget.blur)}px)` : undefined;
+  const dynamicFilter = effectiveBlur > 0 ? `blur(${effectiveBlur}px)` : undefined;
 
   return (
-    <div className="spoty-live-background fixed inset-0 z-0 pointer-events-none overflow-hidden select-none bg-[#121212]">
-      {/* 0. Clean Default Background (When bgType is 'none') */}
+    <div className={`spoty-live-background fixed inset-0 z-0 pointer-events-none overflow-hidden select-none ${bgType === 'none' ? 'bg-[#121212]' : 'bg-black'}`}>
+      {/* 0. Clean Default Background (When bgType is 'none') with subtle cover-derived ambient wash */}
       {bgType === 'none' && (
         <div
-          className="absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-500"
+          className="absolute inset-0 w-full h-full pointer-events-none"
           style={{
-            background: 'radial-gradient(ellipse at 50% 0%, #1e1e1e 0%, #121212 55%, #080808 100%)',
+            background: visualMode === 'economy'
+              ? 'radial-gradient(ellipse at 50% 0%, #1e1e1e 0%, #121212 55%, #080808 100%)'
+              : 'radial-gradient(ellipse 75% 55% at 18% 8%, var(--spoty-ambient-a, #1e1e1e) 0%, transparent 70%), radial-gradient(ellipse 65% 55% at 86% 24%, var(--spoty-ambient-b, #171717) 0%, transparent 72%), linear-gradient(180deg, #121212 0%, #090909 100%)',
+            transition: visualMode === 'economy' ? undefined : 'background 900ms ease',
           }}
         />
       )}

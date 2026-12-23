@@ -40,3 +40,4 @@ export const TrackCover = React.memo(function TrackCover({src, title, first}: {
     }}
     className="w-full h-full object-cover" />;
 });
+

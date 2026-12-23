@@ -1,10 +1,37 @@
 import { useArtistVisibility } from '../../hooks/useArtistVisibility';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Library, Plus, Music, Search } from 'lucide-react';
 import { LikedSongsArt } from '../cards/LikedSongsArt';
 import { useUserStore } from '../../store/userStore';
 import { useNavigationStore } from '../../store/navigationStore';
 import { artistKey } from '../../store/recommendationPreferences';
+import { cleanArtworkUrl, thumbArtworkUrl } from '../../platform/artworkUrl';
+
+function LibraryThumb({ url, name, round = false }: { url?: string | null; name: string; round?: boolean }) {
+  const full = cleanArtworkUrl(url);
+  const thumb = thumbArtworkUrl(url, 250);
+  const [src, setSrc] = useState(thumb);
+  useEffect(() => {
+    setSrc(thumb);
+  }, [thumb]);
+  const shape = round ? 'rounded-full' : 'rounded-lg';
+  if (!src) {
+    return (
+      <span className={`w-12 h-12 ${shape} bg-white/10 text-zinc-200 flex items-center justify-center shrink-0 text-sm font-bold`}>
+        {round ? (Array.from(name.trim())[0] || '♪').toUpperCase() : <Music size={20} />}
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      decoding="async"
+      onError={() => setSrc(prev => (prev !== full && full ? full : ''))}
+      className={`w-12 h-12 ${shape} object-cover bg-white/5 shrink-0`}
+    />
+  );
+}
 
 export function DesktopLibrary() {
   const [query, setQuery] = useState('');
@@ -36,11 +63,11 @@ export function DesktopLibrary() {
       <span className="min-w-0 text-left"><strong className="block truncate text-sm">Любимые треки</strong><span className="text-xs text-zinc-400">Треков: {favorites.length}</span></span>
     </button>}
     {!keyword && playlists.map(p => <button key={p.id} className="library-shortcut" aria-current={currentView.type === "playlist" && currentView.playlistId === p.id ? "page" : undefined} onClick={() => navigate({type:'playlist',playlistId:p.id})}>
-      {p.cover_url ? <img src={p.cover_url} alt="" className="w-12 h-12 rounded-lg object-cover"/> : <span className="w-12 h-12 rounded-lg bg-white/10 flex items-center justify-center shrink-0"><Music size={23}/></span>}
+      <LibraryThumb url={p.cover_url} name={p.title} />
       <span className="min-w-0 text-left"><strong className="block truncate text-sm">{p.title}</strong><span className="text-xs text-zinc-400">Плейлист · {p.track_count || 0} треков</span></span>
     </button>)}
     {visibleArtists.map(a => <button key={a.id} className="library-shortcut" aria-current={currentView.type === "artist" && currentView.artistId === a.id ? "page" : undefined} onClick={() => openArtist(a.id,a.name)}>
-      <img src={a.picture_url || '/icon.svg'} alt="" className="w-12 h-12 rounded-full object-cover"/>
+      <LibraryThumb url={a.picture_url} name={a.name} round />
       <span className="min-w-0 text-left"><strong className="block truncate text-sm">{a.name}</strong><span className="text-xs text-zinc-400">Исполнитель</span></span>
     </button>)}
     {keyword && !visibleArtists.length && <p className="mt-3 text-sm text-zinc-400">Исполнители не найдены.</p>}

@@ -1,6 +1,7 @@
 import { heartFeedback } from '../../platform/heartFeedback';
 import { flushSync } from 'react-dom';
 import { TrackActionsMenu } from './TrackActionsMenu';
+import { ExplicitBadge } from '../cards/ExplicitBadge';
 import { ArtistNames } from './ArtistNames';
 import { refreshRecording } from '../../hooks/refreshRecording';
 import React, { useState } from 'react';
@@ -195,7 +196,8 @@ export const MiniPlayer: React.FC = () => {
               aria-label={(english ? 'Open player: ' : 'Открыть плеер: ') + currentTrack.title}>
               <img src={currentTrack.cover_url || '/placeholder.png'} alt=""
                 className={coverFilter !== 'none' ? 'filter-cover-' + coverFilter : undefined} />
-              <span>{currentTrack.title}</span>
+              <span className="truncate">{currentTrack.title}</span>
+              <ExplicitBadge track={currentTrack} className="ml-1" />
             </button>
             <div className="spoty-mobile-mini-artist"><ArtistNames track={currentTrack} /></div>
           </div>
@@ -274,12 +276,15 @@ export const MiniPlayer: React.FC = () => {
           </div>
 
           <div className="spoty-transport-meta min-w-0 flex-1">
-            <div
-              onClick={handleOpenFullscreen}
-              className="text-sm font-bold text-white hover:underline cursor-pointer truncate"
-              title={currentTrack.title}
-            >
-              {currentTrack.title}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div
+                onClick={handleOpenFullscreen}
+                className="text-sm font-bold text-white hover:underline cursor-pointer truncate"
+                title={currentTrack.title}
+              >
+                {currentTrack.title}
+              </div>
+              <ExplicitBadge track={currentTrack} />
             </div>
             <span className="text-xs text-zinc-400 truncate text-left transition block max-w-full">
               <ArtistNames track={currentTrack} />

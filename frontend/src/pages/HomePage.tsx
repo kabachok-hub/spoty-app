@@ -400,15 +400,27 @@ export const HomePage: React.FC<HomePageProps> = ({
       <div data-testid="made-for-you">
         <div className="spoty-home-heading mb-3">
           <h2 className="text-xl">{t('mixes')}</h2>
-          <button
-            onClick={() => loadAllData(true)}
-            disabled={isRefreshing || loading}
-            className="spoty-home-action flex items-center gap-1.5"
-            title="Обновляется каждые 3 часа"
-          >
-            <RefreshCw size={13} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />
-            <span className="text-[11px] font-medium">{isRefreshing ? 'Обновляем...' : 'Обновить миксы'}</span>
-          </button>
+          <div className="spoty-home-action-group">
+            {personalMixes.length > 4 && filter !== 'mixes' && !loading && (
+              <button
+                type="button"
+                className="spoty-home-action text-[11px] font-medium"
+                aria-expanded={allDaily}
+                onClick={() => setAllDaily(value => !value)}
+              >
+                {allDaily ? t('show_less') : t('show_all')}
+              </button>
+            )}
+            <button
+              onClick={() => loadAllData(true)}
+              disabled={isRefreshing || loading}
+              className="spoty-home-action flex items-center gap-1.5"
+              title="Обновляется каждые 3 часа"
+            >
+              <RefreshCw size={13} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />
+              <span className="text-[11px] font-medium">{isRefreshing ? 'Обновляем...' : 'Обновить миксы'}</span>
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -426,8 +438,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                   onPlay={(m) => handlePlayMixDirectly(m)}
                 />
             ))}
-            {personalMixes.length > 4 && filter !== 'mixes' && <button className="mix-expand" aria-expanded={allDaily}
-              onClick={() => setAllDaily(value => !value)}>{allDaily ? t('show_less') : t('show_all')}</button>}
           </div>
         )}
       </div>

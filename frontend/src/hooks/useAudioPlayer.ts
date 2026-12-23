@@ -13,6 +13,7 @@ import { bufferedTelegramSource, warmTelegramQueue, clearTelegramAudioBuffer, in
 // Equalizer Web Audio graph (ONLY activated if user explicitly turns on Equalizer in settings)
 let audioContext: AudioContext | null = null;
 const eqSources = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
+const directUrls = new WeakMap<HTMLAudioElement, string>();
 let eqFilters: BiquadFilterNode[] = [];
 let eqInitialized = false;
 
@@ -25,7 +26,7 @@ function resumeAudioContext() {
 function initEqualizerGraph(audio: HTMLAudioElement) {
   const { equalizerEnabled, equalizerBands } = useSettingsStore.getState();
   resumeAudioContext();
-  if (!equalizerEnabled) return;
+  if (!equalizerEnabled || directUrls.has(audio)) return;
 
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
@@ -386,6 +387,8 @@ export function primeStandbyDeck(nextTrack: Track | null) {
     return; // Already primed!
   }
 
+  directUrls.delete(standby);
+  standby.crossOrigin = 'anonymous';
   standby.src = streamUrl;
   standby.preload = 'auto';
   standby.currentTime = 0;
@@ -752,6 +755,7 @@ export function useAudioPlayer(enabled = true) {
   const isInitialMountRef = useRef(true);
   const recoverySeekRef = useRef<number | null>(null);
   const failedEarlyIntent = useRef<number | null>(null);
+  const failedDirectIntent = useRef<number | null>(null);
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stallPositionRef = useRef(0);
   const clearStall = () => {if(stallTimerRef.current!==null) clearTimeout(stallTimerRef.current);stallTimerRef.current=null;};
@@ -762,6 +766,31 @@ export function useAudioPlayer(enabled = true) {
   const failPlayback = (error: unknown, audio: HTMLAudioElement) => {
     const state=usePlayerStore.getState();
     clearStall();
+    const activeDirect = directUrls.get(audio);
+    if (activeDirect && (audio.currentSrc === activeDirect || audio.src === activeDirect) && state.currentTrack && !window.SpotyDesktop && !isTelegramEnv()) {
+      directUrls.delete(audio);
+      failedDirectIntent.current = state.playbackIntent;
+      audio.crossOrigin = 'anonymous';
+      const fallbackUrl = api.getStreamUrl(
+        state.currentTrack.id,
+        `${state.currentTrack.artist_name} - ${state.currentTrack.title}`,
+        state.currentTrack.duration,
+        undefined,
+        false
+      );
+      const savedPos = audio.currentTime > 0.5 ? audio.currentTime : 0;
+      const reqId = playbackRequest;
+      audio.src = fallbackUrl;
+      audio.currentTime = savedPos;
+      audio.load();
+      applyDeckVolumes();
+      if (state.isPlaying) {
+        void playWithDeadline(audio).catch(fallbackErr => {
+          if (reqId === playbackRequest) failPlayback(fallbackErr, audio);
+        });
+      }
+      return;
+    }
     interruptListening('error');
     const failure=playbackFailure(error,audio);
     if (window.SpotyDesktop || /[?&]early=true(?:&|$)/.test(audio.currentSrc || audio.src)) {
@@ -1167,7 +1196,57 @@ export function useAudioPlayer(enabled = true) {
       activeDeck = activeDeck === 'A' ? 'B' : 'A'; active = standby;
       if (blend && !previous.paused) { deckMix[activeDeck] = 0; fadeInitialSeek = true; fadeOutgoing = outgoing; }
       else previous.pause();
-    } else active.src = (isTelegramEnv() ? bufferedTelegramSource(currentTrack.id) : undefined) || streamUrl;
+    } else {
+      const intent = usePlayerStore.getState().playbackIntent;
+      const canTryDirect = !window.SpotyDesktop && !isTelegramEnv()
+        && !useSettingsStore.getState().equalizerEnabled
+        && !eqSources.has(active)
+        && failedDirectIntent.current !== intent
+        && currentTrack.duration >= 45 && currentTrack.duration <= 720
+        && !isInitialMountRef.current;
+      if (canTryDirect) {
+        const directDeck = active;
+        const directTrack = currentTrack;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 1150);
+        hasTriggeredTransition = true;
+        directDeck.pause();
+        setActiveTrackId(directTrack.id);
+        void api.getDirectAudio(directTrack.id, `${directTrack.artist_name} - ${directTrack.title}`, directTrack.duration, controller.signal)
+          .then(directUrl => {
+            window.clearTimeout(timer);
+            if (request !== playbackRequest) return;
+            hasTriggeredTransition = false;
+            if (directUrl && !useSettingsStore.getState().equalizerEnabled && !eqSources.has(directDeck)) {
+              directUrls.set(directDeck, directUrl);
+              directDeck.removeAttribute('crossorigin');
+              directDeck.src = directUrl;
+            } else {
+              directUrls.delete(directDeck);
+              directDeck.crossOrigin = 'anonymous';
+              directDeck.src = streamUrl;
+            }
+            tracePlayback('source', directDeck, directTrack.id, 'none', audioContext?.state);
+            directDeck.currentTime = 0;
+            directDeck.load();
+            applyDeckVolumes();
+            syncMediaSession(directTrack, usePlayerStore.getState().isPlaying, directDeck);
+            if (usePlayerStore.getState().isPlaying) {
+              startKeepAlive();
+              if (!directUrls.has(directDeck)) initEqualizerGraph(directDeck);
+              void playWithDeadline(directDeck).catch(err => {
+                if (request === playbackRequest) failPlayback(err, directDeck);
+              });
+              api.recordHistory(directTrack).catch(() => {});
+            }
+          });
+        isInitialMountRef.current = false;
+        return;
+      }
+      directUrls.delete(active);
+      active.crossOrigin = 'anonymous';
+      active.src = (isTelegramEnv() ? bufferedTelegramSource(currentTrack.id) : undefined) || streamUrl;
+    }
     setActiveTrackId(currentTrack.id);
     applyDeckVolumes();
     tracePlayback('source', active, currentTrack.id, 'none', audioContext?.state);

@@ -12,8 +12,16 @@ const mixRequests = new Map<string, { tracks: Promise<{ rows: Track[]; prepared?
 const isSoundcloudEnabled = (): boolean => {
   try { return localStorage.getItem('spoty_sc_search') !== 'false'; } catch { return true; }
 };
+const getExplicitMode = (): 'allow' | 'prefer_clean' | 'block' => {
+  try {
+    const saved = localStorage.getItem('spoty_explicit_mode');
+    if (saved === 'prefer_clean' || saved === 'block') return saved;
+  } catch {}
+  return 'allow';
+};
 if (typeof window !== 'undefined') {
   window.addEventListener('spoty:soundcloud-changed', () => { mixRequests.clear(); });
+  window.addEventListener('spoty:explicit-changed', () => { mixRequests.clear(); });
 }
 
 export const apiClient = axios.create({
@@ -77,8 +85,10 @@ export const api = {
     const res = await apiClient.get<ChartsData>('/search/charts');
     return res.data;
   },
-  search: async (q: string, type: string = 'all', limit: number = 25, sc: boolean = isSoundcloudEnabled()): Promise<SearchResults> => {
-    const res = await apiClient.get<SearchResults>('/search', { params: { q, type, limit, sc } });
+  search: async (q: string, type: string = 'all', limit: number = 25, sc: boolean = isSoundcloudEnabled(), explicitMode: 'allow' | 'prefer_clean' | 'block' = getExplicitMode()): Promise<SearchResults> => {
+    const params: Record<string, string | number | boolean> = { q, type, limit, sc };
+    if (explicitMode !== 'allow') params.explicit_mode = explicitMode;
+    const res = await apiClient.get<SearchResults>('/search', { params });
     return res.data;
   },
   getTrack: async (id: string): Promise<Track> => {
@@ -97,7 +107,8 @@ export const api = {
     prepareFallback?: (tracks: Track[]) => void, sc = isSoundcloudEnabled()): Promise<Track[]> => {
     const { novelty, diversity } = useMixTuning.getState();
     const owner = useUserStore.getState().user?.telegram_id;
-    const key = JSON.stringify([owner, query, mixId, limit, novelty, diversity, sc]);
+    const explicitMode = getExplicitMode();
+    const key = JSON.stringify([owner, query, mixId, limit, novelty, diversity, sc, explicitMode]);
     const cached = mixRequests.get(key);
     const visibleTracks = ({ rows, prepared }: { rows: Track[]; prepared?: string }) => {
       const visible = rows.filter(track => !excludedFromMix(track) && (sc || !track.id.startsWith('sc_')));
@@ -107,6 +118,7 @@ export const api = {
     if (!forceRefresh && cached && cached.expires > Date.now()) return visibleTracks(await cached.tracks);
     const tracks = apiClient.get<Track[]>('/recommendations/mix/tracks', {
       params: { q: query, limit, force_refresh: forceRefresh, novelty, diversity, sc,
+        ...(explicitMode !== 'allow' ? { explicit_mode: explicitMode } : {}),
         ...(mixId ? { mix_id: mixId } : {}), ...(prepareFallback ? { prepare_first: true } : {}) },
     }).then(response => ({ rows: response.data, prepared: response.headers['x-spoty-prepared-track'] }));
     const entry = { tracks, expires: Date.now() + 90000 };
@@ -182,8 +194,26 @@ export const api = {
     const res = await apiClient.get<Artist>(`/artists/${id}`);
     return res.data;
   },
-  getArtistTopTracks: async (id: string): Promise<Track[]> => {
-    const res = await apiClient.get<Track[]>(`/artists/${id}/top-tracks`);
+  getDirectAudio: async (trackId: string, query: string, duration: number, signal?: AbortSignal): Promise<string | null> => {
+    try {
+      const res = await apiClient.get<{ sources?: Array<{ url?: string }> }>('/stream/direct', {
+        params: { track_id: trackId, q: query, duration: Math.round(duration) },
+        timeout: 1200,
+        signal,
+      });
+      const url = res.data?.sources?.[0]?.url;
+      if (typeof url === 'string' && /^https:\/\/(?:ru-cdn[0-9]{1,2}\.drivemusic\.me\/dl\/online\/|cdn[0-9]{1,3}\.deliciousoranges\.com\/s[0-9]+\/get\/music\/)[^?#\\\s]+\.mp3$/.test(url)) {
+        return url;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+  getArtistTopTracks: async (id: string, explicitMode: 'allow' | 'prefer_clean' | 'block' = getExplicitMode()): Promise<Track[]> => {
+    const res = await apiClient.get<Track[]>(`/artists/${id}/top-tracks`, {
+      params: explicitMode !== 'allow' ? { explicit_mode: explicitMode } : undefined,
+    });
     return res.data;
   },
   getArtistAlbums: async (id: string): Promise<Album[]> => {

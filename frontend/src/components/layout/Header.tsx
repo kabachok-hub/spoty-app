@@ -208,7 +208,7 @@ export const Header: React.FC<HeaderProps> = ({
                 haptic.impact('medium');
                 setAdminOpen(true);
               }}
-              className="flex items-center gap-1 p-1.5 sm:px-3 sm:py-1.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 rounded-full text-amber-400 text-xs font-bold transition active:scale-95 shadow-sm"
+              className="flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1.5 bg-white/10 hover:bg-white/15 border-0 rounded-full text-amber-300 text-xs font-semibold transition active:scale-95"
               aria-label="Панель администратора" title="Панель администратора"
             >
               <Shield size={14} className="text-amber-400" />
@@ -231,6 +231,19 @@ export const Header: React.FC<HeaderProps> = ({
           )}
 
           <ProfileButton key={isRealUser ? user.telegram_id : 0} uid={isRealUser ? user.telegram_id : 0}/>
+          {typeof (window as any).SpotyWindowControls?.action === 'function' && (
+            <div className="spoty-win-controls" aria-label="Управление окном">
+              <button type="button" className="spoty-win-btn" aria-label="Свернуть" title="Свернуть" onClick={() => (window as any).SpotyWindowControls.action('minimize')}>
+                <svg viewBox="0 0 12 12"><path d="M1.5 6h9" /></svg>
+              </button>
+              <button type="button" className="spoty-win-btn" aria-label="Развернуть" title="Развернуть" onClick={() => (window as any).SpotyWindowControls.action('maximize')}>
+                <svg viewBox="0 0 12 12"><path d="M2 2h8v8H2z" /></svg>
+              </button>
+              <button type="button" className="spoty-win-btn is-close" aria-label="Закрыть окно" title="Закрыть окно" onClick={() => (window as any).SpotyWindowControls.action('close')}>
+                <svg viewBox="0 0 12 12"><path d="M2 2l8 8m0-8l-8 8" /></svg>
+              </button>
+            </div>
+          )}
         </div>
       </div>
       {mobileMiniAppPlatform() && <div className="md:hidden pt-1 flex justify-end"><button onClick={handleOpenBrowser} className="flex items-center gap-2 min-h-11 px-3 rounded-full text-xs font-semibold bg-white/10 text-zinc-200" aria-label="Открыть в браузере"><ExternalLink size={16}/>Открыть в браузере</button></div>}

@@ -42,6 +42,8 @@ function fixture(currentView = {type:'tab',tab:'library'}, react = React, naviga
     '../store/userStore': {useUserStore: selector => selector({user:{telegram_id:1}, favorites:[{id:'one',title:'Fixture track',artist_name:'Fixture artist'}], playlists:[],dislikes:[],mutedArtists:[],followedArtists:[]})},
     '../store/navigationStore': {useNavigationStore: selector => selector({currentView,navigateTo:target=>navigation.push(target)})},
     '../store/recommendationPreferences': {artistKey: value=>value.toLowerCase().trim()},
+    '../platform/artworkUrl': load('platform/artworkUrl.ts', {}),
+    '../../platform/artworkUrl': load('platform/artworkUrl.ts', {}),
     '../components/cards/LikedSongsArt': {LikedSongsArt},
     '../components/cards/GenreCards': {GenreCards},
     '../components/cards/TrackRow': {TrackRow:Stub}, '../components/cards/ArtistCard': {ArtistCard:Stub},
@@ -58,6 +60,7 @@ function fixture(currentView = {type:'tab',tab:'library'}, react = React, naviga
       '../../store/userStore': common['../store/userStore'],
       '../../store/navigationStore': common['../store/navigationStore'],
       '../../store/recommendationPreferences': common['../store/recommendationPreferences'],
+      '../../platform/artworkUrl': common['../platform/artworkUrl'],
     }),
   };
 }

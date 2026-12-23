@@ -3,22 +3,22 @@
 .spoty-daily-grid {gap:10px}
 .spoty-daily-tile {
   position:relative; isolation:isolate; overflow:hidden; padding:9px;
-  background:linear-gradient(112deg,color-mix(in srgb,var(--mix-color) 13%,#14191c),#111619f7 85%);
-  border:1px solid #ffffff16; border-radius:16px; transition:border-color .2s,transform .2s;
+  background:rgb(20 21 26 / 60%);
+  border:0; border-radius:14px; transition:background-color .18s,transform .16s,box-shadow .18s;
 }
 .mix-wash,.panel-wash {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:-1}
 .mix-wash {opacity:.33;filter:blur(19px);mask-image:linear-gradient(90deg,black,transparent 90%)}
 .spoty-daily-open img {width:56px;height:56px;border-radius:10px;box-shadow:0 4px 12px #0003;flex:none}
 .spoty-daily-open strong {font-size:15px;letter-spacing:-.02em}
 .spoty-daily-open strong+span,.mix-art-card p {color:#ced2d6}
-.spoty-daily-play {background:#ffffff12;color:white}
-.spoty-daily-play:hover,.spoty-daily-play[aria-pressed=true] {background:color-mix(in srgb,var(--mix-color) 55%,white);color:#101518}
-.spoty-daily-tile:has([aria-pressed=true]),.spoty-daily-tile:hover {border-color:color-mix(in srgb,var(--mix-color) 70%,white)}
-.mix-expand {grid-column:1/-1;justify-self:center;color:#e3e7e9;padding:7px 17px;border-radius:24px;font-size:12px;background:#ffffff0d;border:1px solid #ffffff14}
-.mix-expand:hover {background:#ffffff20}
-.mix-art-card {border:1px solid #ffffff10;border-radius:17px;background:linear-gradient(170deg,color-mix(in srgb,var(--mix-color) 13%,#15191c),#101417d9)}
-.mix-art-card>div:first-child {border-radius:11px;margin-bottom:12px}
-.spoty-mood-card {border-radius:14px;min-height:66px;gap:9px;border-inline-start:1px solid #ffffff1a;background-image:linear-gradient(115deg,color-mix(in srgb,var(--mood-accent) 12%,transparent),transparent 82%)}
+.spoty-daily-play {background:rgb(255 255 255 / 11%);color:white;border:0}
+.spoty-daily-play:hover,.spoty-daily-play[aria-pressed=true] {background:#f4f5f7;color:#0e0f12}
+.spoty-daily-tile:has([aria-pressed=true]),.spoty-daily-tile:hover {background:rgb(255 255 255 / 14%)}
+.mix-expand {grid-column:1/-1;justify-self:center;color:#e3e7e9;padding:7px 18px;border-radius:24px;font-size:12px;background:rgb(255 255 255 / 10%);backdrop-filter:blur(12px);border:0;transition:background-color .18s ease}
+.mix-expand:hover {background:rgb(255 255 255 / 18%)}
+.mix-art-card {border:0;border-radius:14px;background:rgb(20 21 26 / 54%)}
+.mix-art-card>div:first-child {border-radius:9px;margin-bottom:10px}
+.spoty-mood-card {border-radius:12px;min-height:66px;gap:9px;border:0;background:rgb(20 21 26 / 58%)}
 .mood-symbol {color:var(--mood-accent);flex:none}
 .spoty-mood-copy {flex:1}
 @container (max-width: 380px){.spoty-mood-card{gap:5px}.mood-symbol{width:15px}.spoty-mood-copy strong{font-size:12px}}

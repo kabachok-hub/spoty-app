@@ -35,13 +35,22 @@ export function useCustomizationTheme() {
 
   const settingsVisible=useSettingsStore(s=>s.isSettingsOpen);
   const useCover = useLyricsPrefs(s => s.tint === 'cover') || settingsVisible;
-  // Extract adaptive color from current playing track's cover using canvas
+  const ambientDefault = bgType === 'none';
+  // Extract adaptive color and ambient gradient tints from current track cover (single 30x30 pass)
   useEffect(() => {
     const root = document.documentElement;
     root.style.removeProperty('--spoty-cover-color');
-    if (theme !== 'adaptive' && !useCover) return;
+    if (theme !== 'adaptive' && !useCover && !ambientDefault) {
+      root.style.removeProperty('--spoty-ambient-a');
+      root.style.removeProperty('--spoty-ambient-b');
+      return;
+    }
     if (theme === 'adaptive') setAdaptiveColors('#1db954', 'rgba(29,185,84,.35)');
-    if (!currentTrack?.cover_url) return;
+    if (!currentTrack?.cover_url) {
+      root.style.removeProperty('--spoty-ambient-a');
+      root.style.removeProperty('--spoty-ambient-b');
+      return;
+    }
     let url: URL;
     try { url = new URL(currentTrack.cover_url, document.baseURI); } catch { return; }
     const existing = Array.from(document.images).find(item =>
@@ -82,6 +91,23 @@ export function useCustomizationTheme() {
           const glow = `rgba(${avgR}, ${avgG}, ${avgB}, 0.4)`;
           if (theme === 'adaptive') setAdaptiveColors(hex, glow);
         }
+        if (ambientDefault) {
+          const tint = (start: number, end: number) => {
+            let rr = 0, gg = 0, bb = 0, n = 0;
+            for (let i = start; i < end; i += 8) {
+              const pr = data[i], pg = data[i + 1], pb = data[i + 2];
+              const lum = (pr * 299 + pg * 587 + pb * 114) / 1000;
+              if (lum > 24 && lum < 235) { rr += pr; gg += pg; bb += pb; n++; }
+            }
+            if (!n) return '#1e1e1e';
+            // Blend into deep charcoal so foreground text remains sharp and legible.
+            const mix = (v: number) => Math.max(14, Math.min(78, Math.round((v / n) * 0.34 + 14)));
+            return `rgb(${mix(rr)}, ${mix(gg)}, ${mix(bb)})`;
+          };
+          const mid = Math.floor(data.length / 2 / 4) * 4;
+          root.style.setProperty('--spoty-ambient-a', tint(0, mid));
+          root.style.setProperty('--spoty-ambient-b', tint(mid, data.length));
+        }
       } catch (e) {
         // Fallback if CORS restricts canvas reading
       }
@@ -98,8 +124,12 @@ export function useCustomizationTheme() {
     return () => {
       img.removeEventListener('load', extract);
       root.style.removeProperty('--spoty-cover-color');
+      if (!ambientDefault) {
+        root.style.removeProperty('--spoty-ambient-a');
+        root.style.removeProperty('--spoty-ambient-b');
+      }
     };
-  }, [theme, useCover, currentTrack?.cover_url, setAdaptiveColors]);
+  }, [theme, useCover, ambientDefault, currentTrack?.cover_url, setAdaptiveColors]);
 
   // Apply CSS variables to root
   useEffect(() => {

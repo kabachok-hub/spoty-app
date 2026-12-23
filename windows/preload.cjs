@@ -2,6 +2,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 let listener = null;
 ipcRenderer.on('spoty:toggle-play', () => listener?.({ data: JSON.stringify({ event: 'toggle-play' }) }));
 ipcRenderer.on('spoty:visibility', (_event, hidden) => listener?.({ data: JSON.stringify({ event: 'visibility', hidden }) }));
+contextBridge.exposeInMainWorld('SpotyWindowControls', {
+  action(name) {
+    if (['minimize', 'maximize', 'close'].includes(name)) ipcRenderer.send('spoty:window-control', name);
+  },
+});
 contextBridge.exposeInMainWorld('SpotyDesktop', {
   listen(callback) {
     listener = callback;

@@ -13,6 +13,7 @@ import { TrackRow } from '../components/cards/TrackRow';
 import { DislikeButton } from '../components/player/DislikeButton';
 import { OfflinePanel } from '../components/player/OfflinePanel';
 import { artistKey } from '../store/recommendationPreferences';
+import { cleanArtworkUrl, thumbArtworkUrl } from '../platform/artworkUrl';
 
 interface LibraryPageProps {
   onSelectPlaylist: (playlistId: string) => void;
@@ -192,10 +193,18 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
               className="discovery-row flex w-full items-center gap-3 text-left"
             >
               <span className="discovery-art flex items-center justify-center overflow-hidden" aria-hidden="true">
-                {pl.cover_url ? (
+                {thumbArtworkUrl(pl.cover_url, 250) ? (
                   <img
-                    src={pl.cover_url}
+                    src={thumbArtworkUrl(pl.cover_url, 250)}
                     alt=""
+                    decoding="async"
+                    loading="lazy"
+                    onError={(e) => {
+                      const full = cleanArtworkUrl(pl.cover_url);
+                      const cur = e.currentTarget.getAttribute('src') || '';
+                      if (full && cur !== full) e.currentTarget.src = full;
+                      else e.currentTarget.hidden = true;
+                    }}
                     className="w-full h-full object-cover"
                   />
                 ) : (

@@ -41,6 +41,7 @@ import { useNavigationStore, ViewState } from './store/navigationStore';
 import { usePlaybackPosition } from './hooks/usePlaybackPosition';
 import { useCustomizationTheme } from './hooks/useCustomizationTheme';
 import { LiveBackground } from './components/layout/LiveBackground';
+import { BetaInteractive } from './platform/BetaInteractive';
 
 export const App: React.FC = () => {
   // Initialize dynamic theme, accent colors, and glassmorphism
@@ -156,6 +157,7 @@ export const App: React.FC = () => {
       <ListeningHistory />
       {/* ── Live / Animated Background Layer ── */}
       <LiveBackground />
+      <BetaInteractive />
       {/* Top Header with desktop tabs */}
       {!isFullscreen && (
         <Header

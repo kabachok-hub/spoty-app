@@ -1,5 +1,6 @@
 import { useArtistVisibility } from '../../hooks/useArtistVisibility';
 import { heartFeedback } from '../../platform/heartFeedback';
+import { ExplicitBadge } from '../cards/ExplicitBadge';
 import { ArtistNames, useTrackArtistCredits } from './ArtistNames';
 import { hasMutedArtist, isAutomaticMix } from '../../store/recommendationPreferences';
 import { trackShareUrl } from '../../platform/publicSite';
@@ -547,9 +548,14 @@ export const FullscreenPlayer: React.FC = () => {
             }`}>
               <DislikeButton track={currentTrack} iconSize={22} />
               <div className="min-w-0">
-                <h1 className="text-xl font-extrabold text-white leading-tight line-clamp-2 break-words">
-                  {currentTrack.title}
-                </h1>
+                <div className={`flex items-center gap-1.5 min-w-0 ${
+                  titleAlign === 'center' ? 'justify-center' : titleAlign === 'right' ? 'justify-end' : 'justify-start'
+                }`}>
+                  <h1 className="text-xl font-extrabold text-white leading-tight line-clamp-2 break-words">
+                    {currentTrack.title}
+                  </h1>
+                  <ExplicitBadge track={currentTrack} />
+                </div>
                 <div className={`flex items-center gap-1.5 mt-0.5 ${
                   titleAlign === 'center' ? 'justify-center' : titleAlign === 'right' ? 'justify-end' : 'justify-start'
                 }`}>
@@ -699,7 +705,7 @@ export const FullscreenPlayer: React.FC = () => {
               ) : (
                 <img src={currentTrack.cover_url || '/placeholder.png'} onError={showArtworkFallback} alt="" className="size-14 rounded-xl object-cover shrink-0" />
               )}
-              <div className="min-w-0 flex-1"><h2 className="text-lg font-extrabold text-white truncate">{currentTrack.title}</h2>
+              <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5 min-w-0"><h2 className="text-lg font-extrabold text-white truncate">{currentTrack.title}</h2><ExplicitBadge track={currentTrack} /></div>
               <p className="text-sm text-zinc-400 truncate"><ArtistNames track={currentTrack} /></p></div>
               <button onClick={togglePlay} className="w-11 h-11 rounded-full bg-white text-black flex items-center justify-center shrink-0" aria-label={isPlaying?'Пауза':'Продолжить воспроизведение'}>{isPlaying?<Pause size={20}/>:<Play size={20}/>}</button>
             </div>}

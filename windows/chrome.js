@@ -1,6 +1,8 @@
 'use strict';
-for (const action of ['minimize', 'maximize', 'close'])
-    document.getElementById(action).addEventListener('click', () => window.SpotyWindow.action(action));
+for (const action of ['minimize', 'maximize', 'close']) {
+    const el = document.getElementById(action);
+    if (el) el.addEventListener('click', () => window.SpotyWindow.action(action));
+}
 let edge = null;
 for (const element of document.querySelectorAll('[data-edge]'))
     element.addEventListener('pointerdown', event => { if (event.button !== 0)
@@ -13,4 +15,8 @@ function end() { if (edge) {
 } }
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur'])
     window.addEventListener(name, end);
-window.SpotyWindow.listen(state => { document.documentElement.classList.toggle('maximized', state.maximized); document.getElementById('version').textContent = state.version; document.getElementById('maximize').title = state.maximized ? 'Восстановить размер' : 'Развернуть'; });
+window.SpotyWindow.listen(state => {
+    document.documentElement.classList.toggle('maximized', state.maximized);
+    const v = document.getElementById('version'); if (v) v.textContent = state.version;
+    const m = document.getElementById('maximize'); if (m) m.title = state.maximized ? 'Восстановить размер' : 'Развернуть';
+});

@@ -21,6 +21,8 @@ export interface Track {
   is_liked?: boolean;
   is_familiar?: boolean;
   badge?: string;
+  explicit?: boolean;
+  explicit_level?: number;
 }
 
 export interface Artist {

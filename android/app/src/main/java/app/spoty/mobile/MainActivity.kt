@@ -79,6 +79,9 @@ class MainActivity : ComponentActivity() {
             // React's background videos are muted; music remains owned by Media3 and starts paused.
             mediaPlaybackRequiresUserGesture = false
             setSupportMultipleWindows(false)
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val container = FrameLayout(this).apply { setBackgroundColor(Color.rgb(18, 18, 18)) }

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Artist } from '../../api/types';
 import { useTelegram } from '../../hooks/useTelegram';
+import { cleanArtworkUrl, thumbArtworkUrl } from '../../platform/artworkUrl';
 
 interface ArtistCardProps {
   artist: Artist;
@@ -9,6 +10,12 @@ interface ArtistCardProps {
 
 export const ArtistCard: React.FC<ArtistCardProps> = ({ artist, onClick }) => {
   const { haptic } = useTelegram();
+  const full = cleanArtworkUrl(artist.picture_url);
+  const thumb = thumbArtworkUrl(artist.picture_url, 250);
+  const [src, setSrc] = useState(thumb);
+  useEffect(() => {
+    setSrc(thumb);
+  }, [thumb]);
 
   return (
     <button type="button"
@@ -20,8 +27,10 @@ export const ArtistCard: React.FC<ArtistCardProps> = ({ artist, onClick }) => {
     >
       <div className="relative aspect-square w-full rounded-full overflow-hidden mb-3 bg-[#242424] shadow-lg">
         <img
-          src={artist.picture_url || '/placeholder.png'}
+          src={src || '/placeholder.png'}
           alt=""
+          decoding="async"
+          onError={() => setSrc(prev => (prev !== full && full ? full : '/placeholder.png'))}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           loading="lazy"
         />

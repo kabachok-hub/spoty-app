@@ -1,5 +1,5 @@
-const BORDER = 6, TITLE = 36, EDGES = new Set(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']);
-function contentBounds(width, height, maximized = false) { const b = maximized ? 0 : BORDER; return { x: b, y: TITLE, width: Math.max(1, width - b * 2), height: Math.max(1, height - TITLE - b) }; }
+const BORDER = 4, TITLE = 0, EDGES = new Set(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']);
+function contentBounds(width, height, maximized = false) { const b = maximized ? 0 : BORDER; return { x: b, y: b, width: Math.max(1, width - b * 2), height: Math.max(1, height - b * 2) }; }
 function resizeBounds(start, edge, dx, dy, minWidth = 360, minHeight = 640) {
     if (!EDGES.has(edge) || !Number.isFinite(dx) || !Number.isFinite(dy))
         throw Error('Invalid resize');
