@@ -1,6 +1,6 @@
 /* Home: borderless frosted glass; cover art brings the color, backdrop breathes through. */
 .spoty-home {
-  --home-surface: rgb(20 21 26 / 60%);
+  --home-surface: rgb(20 21 26 / 74%);
   --home-raised: rgb(255 255 255 / 13%);
   --home-active: rgb(255 255 255 / 16%);
   --home-edge: transparent;
@@ -19,8 +19,8 @@
   border: 0;
   border-radius: 999px;
   color: var(--home-text);
-  background: rgb(255 255 255 / 9%);
-  backdrop-filter: blur(14px);
+  background: rgb(255 255 255 / 10%);
+  backdrop-filter: none;
   font-size: 12px;
   font-weight: 650;
   transition: background-color .18s ease, color .18s ease, transform .14s ease, box-shadow .18s ease;
@@ -46,7 +46,7 @@
   padding: 9px 11px 9px 9px;
   border: 0;
   background: var(--home-surface);
-  backdrop-filter: blur(18px) saturate(1.22);
+  backdrop-filter: none;
   box-shadow: 0 2px 14px rgb(0 0 0 / 22%);
   border-radius: 14px;
   transition: background-color .18s ease, transform .16s ease, box-shadow .18s ease;
@@ -117,8 +117,8 @@
   border-radius: 14px;
   padding: 9px;
   color: var(--home-text);
-  background: rgb(20 21 26 / 54%);
-  backdrop-filter: blur(14px) saturate(1.15);
+  background: rgb(20 21 26 / 72%);
+  backdrop-filter: none;
   box-shadow: 0 2px 14px rgb(0 0 0 / 20%);
   transition: background-color .18s ease, transform .16s ease, box-shadow .18s ease;
 }
@@ -163,8 +163,8 @@
   padding: 8px 12px;
   border: 0;
   border-radius: 12px;
-  background: rgb(20 21 26 / 58%);
-  backdrop-filter: blur(14px);
+  background: rgb(20 21 26 / 74%);
+  backdrop-filter: none;
   box-shadow: 0 2px 12px rgb(0 0 0 / 18%);
   transition: background-color .18s ease, box-shadow .18s ease;
 }
