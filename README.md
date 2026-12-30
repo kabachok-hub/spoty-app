@@ -6,7 +6,7 @@
 
 A music app with a shared account and library across devices. Search tracks, build playlists, discover personalized mixes and keep listening in the background. Sign in through Telegram.
 
-**[Windows installer](https://github.com/kabachok-hub/spoty-app/releases/download/v0.3.0/Spoty-Setup.exe)** · **[Android APK](https://github.com/kabachok-hub/spoty-app/releases/download/v0.3.0/Spoty-Android-0.3.0.apk)**
+**[Download the latest release for Windows or Android](https://github.com/kabachok-hub/spoty-app/releases/latest)**
 
 ## Why Spoty?
 

@@ -6,7 +6,7 @@
 
 Музыкальное приложение с общим аккаунтом и библиотекой на всех устройствах. Поиск треков, плейлисты, персональные миксы, тексты песен и фоновое воспроизведение. Вход через Telegram.
 
-**[Скачать для Windows](https://github.com/kabachok-hub/spoty-app/releases/download/v0.3.0/Spoty-Setup.exe)** · **[Скачать для Android](https://github.com/kabachok-hub/spoty-app/releases/download/v0.3.0/Spoty-Android-0.3.0.apk)**
+**[Скачать последнюю версию для Windows или Android](https://github.com/kabachok-hub/spoty-app/releases/latest)**
 
 ## Зачем пробовать Spoty?
 
